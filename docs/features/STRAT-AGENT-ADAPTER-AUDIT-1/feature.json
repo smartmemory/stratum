@@ -1,0 +1,16 @@
+{
+  "code": "STRAT-AGENT-ADAPTER-AUDIT-1",
+  "description": "Audit stratum agent_run adapters (claude, codex, and others) against a cross-provider trap list, then file only real defects (filing bar). Checks: every terminal path (completion, stop, provider error, process exit) settles open tool calls, subagents and pending requests; cancel is gated on the provider's turn-started signal; quota and rate-limit errors are classified as usage_limit with reset time, not generic failure; background health or model probes never open a session that starts MCP servers, hooks or logins; capabilities are declared honestly so callers degrade instead of failing at runtime; subagent and background work that outlives a turn is routed by subagent and never closes the parent run; symlinked cwd (macOS /tmp) handled. Read-only, Opus (hard: diagnosis across adapters), every finding at file:line. Source: pingdotgg/t3code @ f17114b2c2a2 (MIT), read 2026-11-23, docs/internals/03_providers.md (excerpt in docs/features/STRAT-AGENT-ADAPTER-AUDIT-1/source.md).",
+  "status": "PLANNED",
+  "phase": "Features",
+  "created": "2026-11-23",
+  "updated": "2026-11-23",
+  "complexity": "S",
+  "position": 1,
+  "tags": [
+    "agent_run",
+    "audit"
+  ],
+  "impact": "medium",
+  "class": "review"
+}
