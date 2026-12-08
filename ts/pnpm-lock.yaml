@@ -23,6 +23,9 @@ importers:
       '@openai/codex-sdk':
         specifier: 0.144.3
         version: 0.144.3
+      '@smartmemory/sdk-js':
+        specifier: ^2.0.23
+        version: 2.0.23
       ai:
         specifier: ^7.0.19
         version: 7.0.19(zod@3.25.76)
@@ -305,6 +308,9 @@ packages:
   '@jridgewell/sourcemap-codec@1.5.5':
     resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
 
+  '@microsoft/fetch-event-source@2.0.1':
+    resolution: {integrity: sha512-W6CLUJ2eBMw3Rec70qrsEW0jOm/3twwJv21mrmj2yORiaVmVYGS4sSS5yUwvQc1ZlDLYGPnClVWmUUMagKNsfA==}
+
   '@modelcontextprotocol/sdk@1.29.0':
     resolution: {integrity: sha512-zo37mZA9hJWpULgkRpowewez1y6ML5GsXJPY8FI0tBBCd77HEvza4jDqRKOXgHNn867PVGCyTdzqpz0izu5ZjQ==}
     engines: {node: '>=18'}
@@ -484,6 +490,21 @@ packages:
     resolution: {integrity: sha512-BfzEnDJOt9T8M989/lA37EcJgat01wLRnoi5dQf3QzOH7jzpqTAzdDbVfRljVr5r+jzKqpbHeyOfAaXxAd0PAA==}
     cpu: [x64]
     os: [win32]
+
+  '@smartmemory/sdk-js@2.0.23':
+    resolution: {integrity: sha512-t9wIE9GkA2Nhq/orQeHqd8PYHhL+o4QOxH8YeurZoe9lFM1yjFNzSIY1BuuKC3mRZrKnl0eJakK0Uctd689PkA==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      posthog-js: ^1.438.12
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+    peerDependenciesMeta:
+      posthog-js:
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@stablelib/base64@1.0.1':
     resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
@@ -1305,6 +1326,8 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.5.5': {}
 
+  '@microsoft/fetch-event-source@2.0.1': {}
+
   '@modelcontextprotocol/sdk@1.29.0(zod@3.25.76)':
     dependencies:
       '@hono/node-server': 1.19.14(hono@4.12.28)
@@ -1432,6 +1455,10 @@ snapshots:
 
   '@rollup/rollup-win32-x64-msvc@4.62.2':
     optional: true
+
+  '@smartmemory/sdk-js@2.0.23':
+    dependencies:
+      '@microsoft/fetch-event-source': 2.0.1
 
   '@stablelib/base64@1.0.1': {}
 
