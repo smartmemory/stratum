@@ -1,9 +1,10 @@
 import type { PersistedRun, ReceiptRecord } from "../engine/state.js";
 import { StateStore } from "../engine/state.js";
+import { createSmartMemoryClient, SMARTMEMORY_REQUEST_TIMEOUT_MS } from "../smartmemory/sdk.js";
+import type { SmartMemoryClient } from "@smartmemory/sdk-js/core";
 
 const MIN_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
-const REQUEST_TIMEOUT_MS = 5_000;
 const DEAD_STATUSES = new Set([400, 401, 403, 404, 422]);
 const MEMORY_TYPES = [
   "stratum_usage_debit",
@@ -13,12 +14,12 @@ const MEMORY_TYPES = [
 
 type MemoryType = typeof MEMORY_TYPES[number];
 type FetchResponse = Pick<Response, "ok" | "status" | "json">;
+/** Test seam: the underlying fetch the SDK client uses (the SDK adds the 5 s timeout). */
 export type LearnEgressFetch = (input: string | URL | Request, init?: RequestInit) => Promise<FetchResponse>;
 export type WithReceiptUpdate = <T>(
   runId: string,
   update: (run: PersistedRun) => T | Promise<T>,
 ) => Promise<T>;
-type TimeoutHandle = ReturnType<typeof setTimeout>;
 
 interface BackoffState {
   consecutiveFailures: number;
@@ -57,8 +58,6 @@ export interface LearnEgressOptions {
   now?: () => number;
   random?: () => number;
   warn?: (message: string) => void;
-  setTimeoutImpl?: (callback: () => void, milliseconds: number) => TimeoutHandle;
-  clearTimeoutImpl?: (handle: TimeoutHandle) => void;
   store: StateStore;
   withReceiptUpdate: WithReceiptUpdate;
   /** The READ half of `withReceiptUpdate` (F3). Taking a drain snapshot through the mutating
@@ -80,16 +79,16 @@ export interface EgressVerifyReport {
 }
 
 export class LearnEgress implements LearnEgressDriver {
+  private readonly env: NodeJS.ProcessEnv;
   private readonly url: string | undefined;
   private readonly apiKey: string | undefined;
   private readonly workspaceId: string | undefined;
   private readonly optedIn: boolean;
   private readonly fetchImpl: LearnEgressFetch;
+  private client: Promise<SmartMemoryClient | undefined> | undefined;
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly warn: (message: string) => void;
-  private readonly setTimeoutImpl: (callback: () => void, milliseconds: number) => TimeoutHandle;
-  private readonly clearTimeoutImpl: (handle: TimeoutHandle) => void;
   private readonly store: StateStore;
   private readonly withReceiptUpdate: WithReceiptUpdate;
   private readonly withReceiptRead: WithReceiptUpdate;
@@ -99,6 +98,7 @@ export class LearnEgress implements LearnEgressDriver {
 
   constructor(options: LearnEgressOptions) {
     const env = options.env ?? process.env;
+    this.env = env;
     const url = env.SMARTMEMORY_API_URL?.replace(/\/+$/, "");
     this.url = url ? url : undefined;
     this.apiKey = env.SMARTMEMORY_API_KEY || undefined;
@@ -108,8 +108,6 @@ export class LearnEgress implements LearnEgressDriver {
     this.now = options.now ?? Date.now;
     this.random = options.random ?? Math.random;
     this.warn = options.warn ?? ((warning) => console.warn(warning));
-    this.setTimeoutImpl = options.setTimeoutImpl ?? setTimeout;
-    this.clearTimeoutImpl = options.clearTimeoutImpl ?? clearTimeout;
     this.store = options.store;
     this.withReceiptUpdate = options.withReceiptUpdate;
     this.withReceiptRead = options.withReceiptRead ?? options.withReceiptUpdate;
@@ -248,26 +246,24 @@ export class LearnEgress implements LearnEgressDriver {
 
     const transitions: ReceiptTransition[] = [];
     for (const receipt of snapshot.pending) {
-      let response: FetchResponse | undefined;
       let failure: unknown;
       try {
-        response = await this.add(snapshot, receipt);
-      } catch (error) {
-        failure = error;
-      }
-      if (response?.ok) {
+        await this.add(snapshot, receipt);
         transitions.push({ seq: receipt.seq, egress: "sent" });
         this.resetBackoff(runId);
         continue;
+      } catch (error) {
+        failure = error;
       }
-      if (response !== undefined && DEAD_STATUSES.has(response.status)) {
-        transitions.push({ seq: receipt.seq, egress: "dead", status: response.status });
-        this.warn(`SmartMemory egress dead-lettered ${snapshot.id}:${receipt.seq}: HTTP ${response.status}`);
+      const status = httpStatus(failure);
+      if (status !== undefined && DEAD_STATUSES.has(status)) {
+        transitions.push({ seq: receipt.seq, egress: "dead", status });
+        this.warn(`SmartMemory egress dead-lettered ${snapshot.id}:${receipt.seq}: HTTP ${status}`);
         continue;
       }
 
       this.recordFailure(runId);
-      const detail = response === undefined ? message(failure) : `HTTP ${response.status}`;
+      const detail = status === undefined ? message(failure) : `HTTP ${status}`;
       this.warn(`SmartMemory egress stopped at ${snapshot.id}:${receipt.seq}: ${detail}`);
       break;
     }
@@ -285,10 +281,22 @@ export class LearnEgress implements LearnEgressDriver {
     });
   }
 
-  private async add(run: DrainSnapshot, receipt: ReceiptRecord): Promise<FetchResponse> {
-    return this.request(`${this.url!}/memory/add`, {
+  private sdk(): Promise<SmartMemoryClient> {
+    this.client ??= createSmartMemoryClient({
+      env: this.env,
+      baseFetch: this.fetchImpl as unknown as (input: any, init?: any) => Promise<any>,
+    });
+    return this.client.then((client) => {
+      if (client === undefined) throw new Error("SmartMemory client is not configured");
+      return client;
+    });
+  }
+
+  private async add(run: DrainSnapshot, receipt: ReceiptRecord): Promise<void> {
+    const receiptId = `${run.id}:${receipt.seq}`;
+    await (await this.sdk()).memories.create({
       content: summary(run, receipt),
-      memory_type: memoryTypeFor(receipt),
+      memoryType: memoryTypeFor(receipt),
       metadata: {
         ...receipt,
         ...(receipt.detail !== undefined ? { detail: receipt.detail } : {}),
@@ -297,43 +305,28 @@ export class LearnEgress implements LearnEgressDriver {
         flow_name: run.flowName,
         spec_digest: run.revisionDigest ?? null,
         event_ordinal: receipt.seq,
-        receipt_id: `${run.id}:${receipt.seq}`,
+        receipt_id: receiptId,
         origin: "cli:stratum",
       },
-      use_pipeline: false,
+      usePipeline: false,
+      // The receipt id is the idempotency key: a replay of the same receipt stores nothing new.
+      idempotencyKey: receiptId,
+      // One 5 s budget for the whole save, SDK retries included (same bound as the old single request).
+      signal: AbortSignal.timeout(SMARTMEMORY_REQUEST_TIMEOUT_MS),
     });
   }
 
   private async exactHits(receiptId: string, memoryType: MemoryType): Promise<unknown[]> {
-    const response = await this.request(`${this.url!}/memory/search`, {
-      query: receiptId,
-      memory_type: memoryType,
-      top_k: 20,
-    });
-    if (!response.ok) throw new Error(`SmartMemory verify failed for ${memoryType}: HTTP ${response.status}`);
-    const payload = await response.json() as { results?: unknown };
-    if (!Array.isArray(payload.results)) throw new Error(`SmartMemory verify returned no results array for ${memoryType}`);
+    let payload: { results?: unknown };
+    try {
+      payload = await (await this.sdk()).memories.search(receiptId, { topK: 20, memoryType, signal: AbortSignal.timeout(SMARTMEMORY_REQUEST_TIMEOUT_MS) }) as { results?: unknown };
+    } catch (error) {
+      const status = httpStatus(error);
+      throw new Error(`SmartMemory verify failed for ${memoryType}: ${status === undefined ? message(error) : `HTTP ${status}`}`);
+    }
+    if (!Array.isArray(payload?.results)) throw new Error(`SmartMemory verify returned no results array for ${memoryType}`);
     return payload.results.filter((result) =>
       resultReceiptId(result) === receiptId && resultMemoryType(result) === memoryType);
-  }
-
-  private async request(url: string, body: unknown): Promise<FetchResponse> {
-    const controller = new AbortController();
-    const timeout = this.setTimeoutImpl(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    try {
-      return await this.fetchImpl(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.apiKey!}`,
-          "X-Workspace-Id": this.workspaceId!,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } finally {
-      this.clearTimeoutImpl(timeout);
-    }
   }
 
   private recordFailure(runId: string): void {
@@ -396,6 +389,16 @@ function resultField(
     if (found !== undefined) return found;
   }
   return undefined;
+}
+
+/** The HTTP status of an SDK APIError, else undefined (network failure, abort, decode error). */
+function httpStatus(error: unknown): number | undefined {
+  const caught = error as { status?: unknown; code?: unknown } | null;
+  // A 401 on a save: the SDK refreshes its auth once, sees the auth state changed and throws
+  // SubmitScopeChangedError (status 0), so the original 401 is lost. The key is fixed in this
+  // client, so that error can only come from a rejected credential: dead-letter it as 401.
+  if (caught?.code === "submit_scope_changed") return 401;
+  return typeof caught?.status === "number" && caught.status !== 0 ? caught.status : undefined;
 }
 
 function message(error: unknown): string {

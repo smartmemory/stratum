@@ -1,3 +1,5 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +65,15 @@ function fanoutSpec() {
   };
 }
 
+/** A save answer the SDK accepts (legacy shape: stored, no run handle). */
+function saved(id = "memory-1"): Response {
+  return new Response(JSON.stringify({ id, item_id: id, status: "created", run_id: null }), { status: 200 });
+}
+
+function statusResponse(status: number): Response {
+  return status === 200 ? saved() : new Response("{}", { status });
+}
+
 async function subject(options: {
   root?: string;
   env?: NodeJS.ProcessEnv;
@@ -80,7 +91,7 @@ async function subject(options: {
     ...(options.judge ? { judge: options.judge } : {}),
     learnEgressOptions: {
       env: options.env ?? enabledEnv,
-      fetchImpl: options.fetchImpl ?? (async () => new Response("{}", { status: 200 })),
+      fetchImpl: options.fetchImpl ?? (async () => saved()),
       random: () => 0,
       ...options.runtime,
     },
@@ -157,7 +168,7 @@ describe("LearnEgress", () => {
         const persisted = await store.load(runId);
         expect(persisted.receipts?.[0]?.egress).toBe("pending");
         calls.push({ input: String(input), init });
-        return new Response(JSON.stringify({ id: "memory-1" }), { status: 200 });
+        return saved("memory-1");
       },
     });
     store = setup.store;
@@ -194,6 +205,9 @@ describe("LearnEgress", () => {
         origin: "cli:stratum",
       },
       use_pipeline: false,
+      // STRAT-SM-SDK-EGRESS-1: the SDK sends the receipt id as the idempotency key (a replay stores nothing new).
+      idempotency_key: `${runId}:${receipt.seq}`,
+      profile_name: null,
     });
   });
 
@@ -202,7 +216,7 @@ describe("LearnEgress", () => {
     const ordinary = await subject({
       fetchImpl: async (_input, init) => {
         bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return new Response("{}", { status: 200 });
+        return saved();
       },
     });
     const planned = await ordinary.engine.plan(linearSpec(), { name: "Ada" });
@@ -214,7 +228,7 @@ describe("LearnEgress", () => {
       judge: async () => ({ holds: true, reason: "sound", model: "judge", usage: { tokens: 5 } }),
       fetchImpl: async (_input, init) => {
         bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return new Response("{}", { status: 200 });
+        return saved();
       },
     });
     const judgedSpec = linearSpec();
@@ -246,7 +260,7 @@ describe("LearnEgress", () => {
         fetches += 1;
         bodies.push(JSON.parse(String(init?.body)) as WireBody);
         if (fetches === 1) await firstFetch;
-        return new Response("{}", { status: 200 });
+        return saved();
       },
     });
     const planned = await setup.engine.plan(fanoutSpec(), { items: ["a", "b"] });
@@ -272,7 +286,7 @@ describe("LearnEgress", () => {
 
   it("dead-letters 422 and continues to the next receipt", async () => {
     const statuses = [422, 200];
-    const setup = await subject({ fetchImpl: async () => new Response("{}", { status: statuses.shift() ?? 200 }) });
+    const setup = await subject({ fetchImpl: async () => statusResponse(statuses.shift() ?? 200) });
     const runId = await addReceipt(setup.engine, { dispatchId: "one" });
     await setup.engine.usageReport(runId, {
       dispatchId: "two", source: "client", usage: { tokens: 2 }, telemetry: { model: "m2", durationMs: 3 },
@@ -286,66 +300,103 @@ describe("LearnEgress", () => {
     expect(statuses).toHaveLength(0);
   });
 
-  it("keeps network failures pending", async () => {
+  it.each([400, 401, 403, 404, 422])("dead-letters HTTP %i with its status", async (status) => {
     const warnings: string[] = [];
-    let fetches = 0;
     const setup = await subject({
-      fetchImpl: async () => { fetches += 1; throw new Error("socket closed"); },
+      fetchImpl: async () => new Response("{}", { status }),
       runtime: { warn: (warning) => warnings.push(warning) },
     });
     const runId = await addReceipt(setup.engine);
     await setup.engine.closeLearnEgress();
 
-    expect(fetches).toBe(1);
-    expect((await setup.store.load(runId)).receipts?.[0]?.egress).toBe("pending");
-    expect(warnings).toContain(`SmartMemory egress stopped at ${runId}:1: socket closed`);
+    expect((await setup.store.load(runId)).receipts?.[0]).toMatchObject({ egress: "dead", egressStatus: status });
+    expect(warnings).toContain(`SmartMemory egress dead-lettered ${runId}:1: HTTP ${status}`);
   });
 
-  it("aborts a stalled request at exactly five seconds and leaves the receipt pending", async () => {
-    let timeoutCallback: (() => void) | undefined;
-    let timeoutMs: number | undefined;
+  it("replaying the same receipt sends the same idempotency key, so the service stores it once", async () => {
+    const keys: string[] = [];
+    const setup = await subject({
+      fetchImpl: async (_input, init) => {
+        keys.push((JSON.parse(String(init?.body)) as { idempotency_key: string }).idempotency_key);
+        return saved();
+      },
+    });
+    const runId = await addReceipt(setup.engine);
+    await setup.engine.closeLearnEgress();
+    await setup.engine.withReceiptUpdate(runId, (run) => { run.receipts![0]!.egress = "pending"; });
+    await setup.engine.closeLearnEgress();
+
+    expect(keys).toEqual([`${runId}:1`, `${runId}:1`]);
+  });
+
+  it("keeps network failures pending", async () => {
+    const warnings: string[] = [];
+    let fetches = 0;
+    const keys: string[] = [];
+    const setup = await subject({
+      fetchImpl: async (_input, init) => {
+        fetches += 1;
+        keys.push((JSON.parse(String(init?.body)) as { idempotency_key: string }).idempotency_key);
+        throw new Error("socket closed");
+      },
+      runtime: { warn: (warning) => warnings.push(warning) },
+    });
+    const runId = await addReceipt(setup.engine);
+    await setup.engine.closeLearnEgress();
+
+    // The SDK retries a failed save itself with the same idempotency key, then gives up; Stratum keeps it pending.
+    expect(fetches).toBeGreaterThanOrEqual(1);
+    expect(new Set(keys).size).toBe(1);
+    expect((await setup.store.load(runId)).receipts?.[0]?.egress).toBe("pending");
+    expect(warnings.some((warning) => warning.startsWith(`SmartMemory egress stopped at ${runId}:1: `))).toBe(true);
+  });
+
+  it("aborts a stalled request at five seconds (the SDK client's timeout) and leaves the receipt pending", async () => {
     let aborted = false;
+    const started = Date.now();
     const setup = await subject({
       fetchImpl: async (_input, init) => new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () => {
           aborted = true;
-          reject(new Error("aborted"));
+          reject(init.signal?.reason);
         }, { once: true });
       }),
-      runtime: {
-        setTimeoutImpl: (callback, milliseconds) => {
-          timeoutCallback = callback;
-          timeoutMs = milliseconds;
-          return 1 as unknown as ReturnType<typeof setTimeout>;
-        },
-        clearTimeoutImpl: () => undefined,
-        warn: () => undefined,
-      },
+      runtime: { warn: () => undefined },
     });
     const runId = await addReceipt(setup.engine);
-    await waitFor(() => timeoutCallback !== undefined, "request timeout was not scheduled");
-
-    expect(timeoutMs).toBe(5_000);
-    timeoutCallback!();
     await setup.engine.closeLearnEgress();
+
     expect(aborted).toBe(true);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(4_900);
+    expect(Date.now() - started).toBeLessThan(9_000);
     expect((await setup.store.load(runId)).receipts?.[0]?.egress).toBe("pending");
+  }, 20_000);
+
+  it("keeps a 503 pending (not dead) after the SDK's own same-key retries", async () => {
+    const setup = await subject({ fetchImpl: async () => new Response("{}", { status: 503 }), runtime: { warn: () => undefined } });
+    const runId = await addReceipt(setup.engine);
+    await setup.engine.closeLearnEgress();
+    expect((await setup.store.load(runId)).receipts?.[0]).toMatchObject({ egress: "pending" });
   });
 
   it("keeps 503 backoff per run so run A never blocks run B", async () => {
     let now = 10_000;
     const attempts = new Map<string, number>();
+    let runADown = true;
+    let runAId = "";
     const setup = await subject({
       fetchImpl: async (_input, init) => {
         const body = JSON.parse(String(init?.body)) as { metadata: { run_id: string } };
         const count = (attempts.get(body.metadata.run_id) ?? 0) + 1;
         attempts.set(body.metadata.run_id, count);
-        return new Response("{}", { status: count === 1 && attempts.size === 1 ? 503 : 200 });
+        // The SDK retries a 503 save itself, so run A stays down until the test lifts it.
+        return body.metadata.run_id === runAId && runADown ? new Response("{}", { status: 503 }) : saved();
       },
       runtime: { now: () => now },
     });
     const runA = await addReceipt(setup.engine, { dispatchId: "run-a" });
-    await waitFor(() => attempts.get(runA) === 1, "run A did not attempt delivery");
+    runAId = runA;
+    await waitFor(() => (attempts.get(runA) ?? 0) >= 1, "run A did not attempt delivery");
     const runB = await addReceipt(setup.engine, { dispatchId: "run-b" });
     await setup.engine.closeLearnEgress();
 
@@ -353,12 +404,17 @@ describe("LearnEgress", () => {
     expect((await setup.store.load(runB)).receipts?.[0]?.egress).toBe("sent");
     await setup.engine.withReceiptUpdate(runA, () => undefined);
     await setup.engine.closeLearnEgress();
-    expect(attempts.get(runA)).toBe(1);
+    const afterFirstDrain = attempts.get(runA);
+    expect(afterFirstDrain).toBeGreaterThanOrEqual(1);
+    await setup.engine.withReceiptUpdate(runA, () => undefined);
+    await setup.engine.closeLearnEgress();
+    expect(attempts.get(runA)).toBe(afterFirstDrain);
 
+    runADown = false;
     now += 1_001;
     await setup.engine.withReceiptUpdate(runA, () => undefined);
     await setup.engine.closeLearnEgress();
-    expect(attempts.get(runA)).toBe(2);
+    expect(attempts.get(runA)).toBe(afterFirstDrain! + 1);
     expect((await setup.store.load(runA)).receipts?.[0]?.egress).toBe("sent");
   });
 
@@ -379,7 +435,7 @@ describe("LearnEgress", () => {
     let fetches = 0;
     const setup = await subject({
       env,
-      fetchImpl: async () => { fetches += 1; return new Response("{}", { status: 200 }); },
+      fetchImpl: async () => { fetches += 1; return saved(); },
     });
     const runId = await addReceipt(setup.engine);
     await setup.engine.closeLearnEgress();
@@ -409,7 +465,7 @@ describe("LearnEgress", () => {
     const runId = await addReceipt(setup.engine);
     const statuses = [422, 200];
     const egress = await directEgress(setup.store, setup.engine, {
-      fetchImpl: async () => new Response("{}", { status: statuses.shift()! }),
+      fetchImpl: async () => statusResponse(statuses.shift()!),
     });
     await egress.drainRun(runId);
     expect((await setup.store.load(runId)).receipts?.[0]).toMatchObject({ egress: "dead", egressStatus: 422 });
@@ -424,7 +480,7 @@ describe("LearnEgress", () => {
     roots.push(home);
     const setup = await subject({
       env: { ...enabledEnv, HOME: home },
-      fetchImpl: async () => new Response("{}", { status: 200 }),
+      fetchImpl: async () => saved(),
     });
     await addReceipt(setup.engine);
     await setup.engine.closeLearnEgress();
@@ -438,7 +494,7 @@ describe("LearnEgress", () => {
     let fetches = 0;
     const restarted = await subject({
       root: first.root,
-      fetchImpl: async () => { fetches += 1; return new Response("{}", { status: 200 }); },
+      fetchImpl: async () => { fetches += 1; return saved(); },
     });
 
     await restarted.engine.closeLearnEgress();
@@ -503,7 +559,7 @@ describe("LearnEgress", () => {
     const egress = await directEgress(setup.store, setup.engine, {
       fetchImpl: async (_input, init) => {
         bodies.push(JSON.parse(String(init?.body)) as WireBody);
-        return new Response("{}", { status: 200 });
+        return saved();
       },
     });
     await egress.drainRun(planned.runId);
@@ -556,7 +612,7 @@ describe("LearnEgress", () => {
     const egress = await directEgress(setup.store, setup.engine, {
       fetchImpl: async (_input, init) => {
         bodies.push(JSON.parse(String(init?.body)) as WireBody);
-        return new Response("{}", { status: 200 });
+        return saved();
       },
     });
     await egress.drainRun(planned.runId);
@@ -607,12 +663,47 @@ describe("LearnEgress", () => {
       deadCount: 0,
     });
     expect(requests).toEqual([
-      { query: `${runId}:1`, memory_type: "stratum_usage_debit", top_k: 20 },
-      { query: `${runId}:2`, memory_type: "stratum_usage_debit", top_k: 20 },
-      { query: `${runId}:3`, memory_type: "stratum_usage_debit", top_k: 20 },
-      { query: `${runId}:3`, memory_type: "stratum_step_reset", top_k: 20 },
-      { query: `${runId}:3`, memory_type: "stratum_checkpoint_reverted", top_k: 20 },
+      { query: `${runId}:1`, memory_type: "stratum_usage_debit", top_k: 20, enable_hybrid: true },
+      { query: `${runId}:2`, memory_type: "stratum_usage_debit", top_k: 20, enable_hybrid: true },
+      { query: `${runId}:3`, memory_type: "stratum_usage_debit", top_k: 20, enable_hybrid: true },
+      { query: `${runId}:3`, memory_type: "stratum_step_reset", top_k: 20, enable_hybrid: true },
+      { query: `${runId}:3`, memory_type: "stratum_checkpoint_reverted", top_k: 20, enable_hybrid: true },
     ]);
+  });
+
+  it("in-process service over real HTTP: the note is stored once and read back by its receipt id after a replay", async () => {
+    type Stored = { memory_type: string; metadata: { receipt_id: string } };
+    const stored = new Map<string, Stored>(); // keyed by idempotency key, like the service
+    const server: Server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString()) as Record<string, any>;
+        res.setHeader("Content-Type", "application/json");
+        if (req.url === "/memory/add") {
+          if (!stored.has(body.idempotency_key)) stored.set(body.idempotency_key, body as Stored);
+          res.end(JSON.stringify({ id: body.idempotency_key, item_id: body.idempotency_key, status: "created", run_id: null }));
+        } else {
+          res.end(JSON.stringify({ results: [...stored.values()].filter((row) =>
+            row.metadata.receipt_id === body.query && row.memory_type === body.memory_type) }));
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const env = { ...enabledEnv, SMARTMEMORY_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+      const setup = await subject({ env, fetchImpl: globalThis.fetch });
+      const runId = await addReceipt(setup.engine, { dispatchId: "http-1" });
+      await setup.engine.closeLearnEgress();
+      await setup.engine.withReceiptUpdate(runId, (run) => { run.receipts![0]!.egress = "pending"; });
+      await setup.engine.closeLearnEgress();
+
+      expect(stored.size).toBe(1);
+      const verifier = await directEgress(setup.store, setup.engine, { env, fetchImpl: globalThis.fetch });
+      expect(await verifier.verifyRun(runId)).toMatchObject({ receiptCount: 1, missingCount: 0, duplicateCount: 0, wrongTypeCount: 0 });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it.skipIf(!(
@@ -620,7 +711,7 @@ describe("LearnEgress", () => {
     && process.env.SMARTMEMORY_API_URL
     && process.env.SMARTMEMORY_API_KEY
     && process.env.SMARTMEMORY_WORKSPACE_ID
-  ))("golden: forced double-send reports exactly one duplicate for that receipt id", async () => {
+  ))("golden: forced double-send stores exactly one note for that receipt id (idempotency key)", async () => {
     const setup = await subject({ env: process.env, fetchImpl: globalThis.fetch });
     const runId = await addReceipt(setup.engine, { dispatchId: `golden-${Date.now()}` });
     await setup.engine.closeLearnEgress();
@@ -634,7 +725,7 @@ describe("LearnEgress", () => {
     const verifier = await directEgress(setup.store, setup.engine, { env: process.env, fetchImpl: globalThis.fetch });
     expect(await verifier.verifyRun(runId)).toMatchObject({
       missingCount: 0,
-      duplicateCount: 1,
+      duplicateCount: 0,
       wrongTypeCount: 0,
       deadCount: 0,
     });
