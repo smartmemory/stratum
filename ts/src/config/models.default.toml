@@ -21,11 +21,12 @@ claude = []
 # The former cheap model retired upstream 2026-09-16; owner selected Luna.
 cheap = { model = "gpt-6-luna", effort = "low" }
 default = { model = "gpt-6.1-sol", effort = "high" }
-paranoid = { model = "gpt-6-astra", effort = "high" }
+# gpt-6.3-astra for paranoid and critical: default by strat-codex-63-astra (brief by s1-chat), not owner-set.
+paranoid = { model = "gpt-6.3-astra", effort = "high" }
 
 # "unavailable" encodes null model/thinking entries and null mode/effort fields.
 [tiers.codex]
-critical = { model = "gpt-6-astra", effort = "high", mode = "unavailable" }
+critical = { model = "gpt-6.3-astra", effort = "high", mode = "unavailable" }
 standard = { model = "gpt-6.1-sol", effort = "high", mode = "unavailable" }
 # C12: cheap model choice does not floor reasoning; both fast and budget use medium.
 fast = { model = "gpt-6-luna", effort = "medium", mode = "unavailable" }
@@ -108,6 +109,18 @@ cache_read = 1
 input = 2
 output = 10
 cache_read = 0.1
+
+# unverified, copied from gpt-6-astra: no published 6.2/6.3 astra rate found (search 2026-12-12).
+[pricing.codex."gpt-6.2-astra"]
+input = 10
+output = 50
+cache_read = 1
+
+# unverified, copied from gpt-6-astra: no published 6.2/6.3 astra rate found (search 2026-12-12).
+[pricing.codex."gpt-6.3-astra"]
+input = 10
+output = 50
+cache_read = 1
 
 # Devin CLI models, seeded from `devin models list` (devin 3000.10.35,
 # 2026-09-29). SWE-2 is the owner's free family ("Free" — a price-table fact,

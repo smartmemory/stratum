@@ -26,13 +26,13 @@ the raw CLI, and it is not a model id the MCP tool accepts.
 | Task shape | `model` | `effort` |
 |---|---|---|
 | **DEFAULT** — ordinary implementation, research, review | `gpt-5.6-sol` | `high` |
-| Difficult — gnarly root-causing, merge-gate review, hard design, security-sensitive | `gpt-6-astra` | `medium` |
+| Difficult — gnarly root-causing, merge-gate review, hard design, security-sensitive | `gpt-6.3-astra` | `medium` |
 | Mechanical — boilerplate, repetitive edits, transcription | `gpt-5.6-luna` | `medium` |
 
-`gpt-6-astra` runs at **medium**, not high: its capability substitutes for effort, so paying for
+`gpt-6.3-astra` runs at **medium**, not high: its capability substitutes for effort, so paying for
 both is waste. Escalate to astra rather than raising sol to `xhigh`.
 
-Known-good ids on this account: `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`.
+Known-good ids on this account: `gpt-6.3-astra` (Codex CLI 0.177.1+), `gpt-6.2-astra`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`.
 `gpt-5.3-codex-spark` is RETIRED upstream and every spark id 400s — do not use it. `gpt-5.6-luna`
 is the only working luna id.
 

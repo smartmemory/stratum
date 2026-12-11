@@ -27,6 +27,14 @@ function temporaryCatalog(mutate: (models: any) => void): string {
 }
 
 describe("shipped model catalog contract (D1/D2/D5)", () => {
+  it("prices the astra 6.2 and 6.3 ids and routes paranoid and critical to gpt-6.3-astra", () => {
+    for (const id of ["gpt-6.2-astra", "gpt-6.3-astra"]) {
+      expect(catalog.pricing.codex[id]).toBeDefined();
+      expect(catalog.retired.codex).not.toContain(id);
+    }
+    expect(catalog.judge.paranoid.model).toBe("gpt-6.3-astra");
+    expect((catalog.tiers.codex.critical as { model: string }).model).toBe("gpt-6.3-astra");
+  });
   it("keeps every tier key, validates provider membership, prices, efforts and Devin pairs", () => {
     const expectedKeys = ["budget", "coordinator", "critical", "fast", "standard"];
     expect(Object.keys(catalog.judge).sort()).toEqual(["cheap", "default", "paranoid"]);
