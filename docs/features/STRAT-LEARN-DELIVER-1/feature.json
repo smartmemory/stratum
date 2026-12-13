@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-LEARN-DELIVER-1",
+  "description": "Deliver approved lessons into the next matching dispatch (record created from docs/features/STRAT-LEARN-DELIVER-1/design.md; full design in the feature folder.)",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-LEARN-DELIVER-1/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "slices 1-6 shipped (0e46596..e965ec3, CHANGELOG.md:153-161, default OFF); live run NOT PROVEN (547d19a, live-run.md); design.md:3 still says PLANNED (stale header)"
+}

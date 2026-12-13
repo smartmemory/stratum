@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-AGENT-BG-BUDGET",
+  "description": "**Budget debit for background runs** (follow-up to STRAT-AGENT-BG; v1 fail-louds budgeted flows out). Design: idempotent debit-on-completion-observation — first `stratum_agent_poll` that sees the sentinel debits the flow's `budget_state` from stream-derived usage and stamps `debited: true` in meta.json (atomic rewrite) so re-polls never double-debit. Needs a decision on exhaustion semantics for an already-running detached child (SIGTERM vs let-finish + refuse-next). **SUPERSEDED 2026-09-15** by `stratum_usage_report` (MCP surface 15, receipts keyed by `(runId, dispatchId)`, idempotent, any run status): `stratum_agent_poll` already returns `usage`/`split`/`usdSource` on completion, and the caller reports that as a receipt with the run id as `dispatchId`, so no poll-side debit or `meta.json` stamp is needed. Exhaustion semantics: the engine answers a receipt with `budget: \"flow\"` and the caller cancels via `stratum_cancel_agent_run`. The v1 guard (`budgeted` → \"cannot debit run budgets yet\") was dead code — nothing set it — and was removed from `ts/src/connectors/{background,runner}.ts` in stratum `bb42239` (2026-09-15). Status note (forge ROADMAP-ARCHIVE.md:1582): (2026-09-15)",
+  "status": "SUPERSEDED",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1582; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

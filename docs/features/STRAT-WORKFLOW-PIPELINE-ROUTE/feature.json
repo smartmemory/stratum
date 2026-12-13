@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-PIPELINE-ROUTE",
+  "description": "**Conditional stage routing for pipelines (`when` / `exit_when`).** Carved 2026-05-30 from `-PIPELINE-FANOUT` — the static-grid-compatible half. Per-stage `when` (skip a stage before dispatch, passthrough the predecessor output) and `exit_when` (early-exit an item's chain after a stage completes). Status note (forge ROADMAP-ARCHIVE.md:1532): (2026-05-30, stratum branch `strat-workflow-pipeline-route`) — new terminal task state `skipped` on the `-PIPELINE` desugar (no new engine, no grid-shape change); downstream dep-gate treats a `skipped` predecessor as proceed + threads its passthrough as `{prev}`. Two binding contracts (`when`→{item,prev,prev_raw}, stage0→{item}; `exit_when`→{item,result,result_raw}) compiled through the ensure jail + an AST free-name validation pass (allowed ∪ `_ENSURE_BUILTINS`; stage-0 `prev` ref → parse error). Malformed `when` fails open, `exit_when` fails closed (logged, not `error`). `skipped` recognized at every terminal-state surface (`_item_counts`, `_collapse_pipeline_items`, restart/summary/all_terminal/advance, serializers); failed-partition tolerance scoped to pipelines so plain `parallel_dispatch` can't bypass `require:all` with `skipped`. Server-dispatched only (documented). 27 tests, full suite 1846; Codex design 6 / impl 1 round → CLEAN. `docs/features/STRAT-WORKFLOW-PIPELINE-ROUTE/design.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1532; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

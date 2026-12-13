@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-REV-7",
+  "description": "**Cross-model adversarial synthesis:** For large diffs (≥9 files), Codex review runs after Claude lenses. Synthesis agent classifies CONSENSUS/CLAUDE_ONLY/CODEX_ONLY findings. Auto-scales by file count. Opt-out via flag or env var. Fail-open on Codex errors. All orchestration in build.js, no pipeline YAML changes.",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:362, ROADMAP-ARCHIVE.md:1505; compose ROADMAP.md:386; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status COMPLETE taken from compose ROADMAP.md (newest) over older PLANNED/COMPLETE"
+}

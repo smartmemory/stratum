@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-ENG-4",
+  "description": "Executor — loops and rounds: round tracking, `max_rounds`, per-step iteration",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 50,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:185, ROADMAP-ARCHIVE.md:1134, ROADMAP-ARCHIVE.md:1437; compose ROADMAP.md:213; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

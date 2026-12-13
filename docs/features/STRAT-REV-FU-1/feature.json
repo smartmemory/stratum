@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-REV-FU-1",
+  "description": "**Diff-size measure: file-count vs line-count.** **Shipped in compose `f590c79`; forge-top row stale until 2026-05-17.** Decision: dual gate — file-count stays the primary cheap signal (`≤2 small / ≤8 medium / ≥9 large`), line-count (`≥200 → large`) added so the *larger* classification wins; restores the original design intent without losing the shipped file-count gate. `classifyDiffSize(filesChanged, lineCount?)`/`shouldRunCrossModel` in `lib/review-lenses.js`; `lib/build.js` computes real `lineCount` via `git diff --shortstat HEAD` (5s timeout, null-fallback) and passes it at the cross-model gate. Decision-of-record is compose CHANGELOG (compose owns impl); STRAT-REV design.md has no diff-size language to update. 44/44 lens tests.",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1511; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-VOCAB-1",
+  "description": "**Vocabulary file format:** `contracts/vocabulary.yaml` — flat map of canonical names to rejected aliases (`{reject: [...], reason: \"...\"}`), with strict unknown-field rejection and cross-entry duplicate/self-reject validation. Shipped as `_load_vocabulary()` in `stratum-mcp/src/stratum_mcp/spec.py`. (`scope` field + domain-grouping from the original sketch were dropped as YAGNI; the flat format matches the example.)",
+  "status": "COMPLETE",
+  "phase": "STRAT-VOCAB: Vocabulary Enforcement",
+  "position": 107,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:519; compose ROADMAP.md:582; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status COMPLETE taken from compose ROADMAP.md (newest) over older PLANNED"
+}

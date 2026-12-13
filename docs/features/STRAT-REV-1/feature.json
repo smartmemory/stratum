@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-REV-1",
+  "description": "**Triage step:** file-list analysis to activate conditional lenses",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "position": 79,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:356; compose ROADMAP.md:380; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

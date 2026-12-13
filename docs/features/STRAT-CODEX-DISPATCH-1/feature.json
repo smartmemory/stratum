@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-CODEX-DISPATCH-1",
+  "description": "Codex dispatch defects: opt-in full-access sandbox, loud API failures, and the cheap judge tier (record created from the feature folder docs/features/STRAT-CODEX-DISPATCH-1/; full design there.)",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-CODEX-DISPATCH-1/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "report.md 2026-09-16 \"All three dispatch defects are fixed\"; commit 321e1c5"
+}

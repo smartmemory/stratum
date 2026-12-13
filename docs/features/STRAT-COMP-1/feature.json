@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-COMP-1",
+  "description": "Skill prompt + headless runner + init upgrade: universal agent skill, `compose build`, questionnaire, agent detection",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 54,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:198, ROADMAP-ARCHIVE.md:1440; compose ROADMAP.md:226; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-PAR-2",
+  "description": "**`no_file_conflicts` ensure function:** built-in validation that no two independent tasks (no dependency edge) share `files_owned` entries. Read-only overlap allowed. Transitive dependency detection. 5 tests.",
+  "status": "COMPLETE",
+  "phase": "STRAT-PAR: Parallel Task Decomposition",
+  "position": 73,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:336, ROADMAP-ARCHIVE.md:1489; compose ROADMAP.md:360; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

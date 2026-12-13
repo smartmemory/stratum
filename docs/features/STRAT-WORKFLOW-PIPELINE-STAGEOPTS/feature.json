@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-PIPELINE-STAGEOPTS",
+  "description": "**Per-stage `task_reasoning_template` + `task_timeout`.** Filed 2026-05-30 from `-PIPELINE` v1 (step-level uniform only). **COMPLETE** (2026-05-30, stratum branch `strat-workflow-pipeline-stageopts`) — a pipeline stage may declare its own cert + timeout, overriding step-level defaults; precedence is one presence-based rule (stage→step→default). The non-obvious half: cert *instructions* are now injected into the stage prompt (`_render_prompt` → `inject_cert_instructions`, pipeline-only, graceful-degrade), not just post-hoc validated — so an explicit per-stage cert actually instructs the agent. Explicit per-stage cert bypasses the claude agent-gate; step-level fallback keeps it; one shared `effective_pipeline_task_cert` helper drives all three cert sites (validate ×2 + inject). Pipeline-only helper → non-pipeline `parallel_dispatch` byte-identical (its two cert paths are intentionally asymmetric, can't share a helper). 13 tests; combined suite 1780 passed; Codex design 3 rounds (caught the injection gap + cert asymmetry) / impl 1 round → CLEAN. `docs/features/STRAT-WORKFLOW-PIPELINE-STAGEOPTS/{design,report}.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1535; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

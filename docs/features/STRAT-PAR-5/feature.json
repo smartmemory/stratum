@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-PAR-5",
+  "description": "**Pipeline integration:** `build.stratum.yaml` bumped to v0.3 — `decompose` step after `plan_gate` emits TaskGraph with `no_file_conflicts` + `len >= 1` ensures, `execute` step is now `parallel_dispatch` consuming decomposed tasks with worktree isolation. Validates cleanly.",
+  "status": "COMPLETE",
+  "phase": "STRAT-PAR: Parallel Task Decomposition",
+  "position": 76,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:339, ROADMAP-ARCHIVE.md:1492; compose ROADMAP.md:363; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

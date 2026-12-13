@@ -1,0 +1,10 @@
+{
+  "code": "T2-F5-RESUME",
+  "description": "Live-process reparenting: server-dispatched codex survives a restart (record created from the feature folder docs/features/T2-F5-RESUME/; full design there.)",
+  "status": "COMPLETE",
+  "phase": "Track 2: MCP Server + Claude Code (stratum-mcp)",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/T2-F5-RESUME/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "report.md:3 \"COMPLETE (2026-05-31)\"; commit b5d87e9"
+}

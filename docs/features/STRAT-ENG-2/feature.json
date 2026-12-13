@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-ENG-2",
+  "description": "Executor — state model: StepRecord, FlowState, agent passthrough, audit infra",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 48,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:183, ROADMAP-ARCHIVE.md:1435; compose ROADMAP.md:211; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

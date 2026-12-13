@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-PAR-6",
+  "description": "**Agent bar parallel progress:** build-stream-bridge passes `parallel` flag through SSE events. AgentStream tracks parallel task state (total/completed/failed/active). AgentBar shows `\\u2225 N/M tasks` status text + mini progress bar when parallel dispatch is active.",
+  "status": "COMPLETE",
+  "phase": "STRAT-PAR: Parallel Task Decomposition",
+  "position": 77,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:340, ROADMAP-ARCHIVE.md:1493; compose ROADMAP.md:364; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

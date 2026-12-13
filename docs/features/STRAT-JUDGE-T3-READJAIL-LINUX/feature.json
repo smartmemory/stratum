@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-JUDGE-T3-READJAIL-LINUX",
+  "description": "**Linux `bwrap` read-jail path.** Filed 2026-05-18 from READJAIL (macOS-only v1). Add a `bwrap --ro-bind` jail for the codex adversary on Linux/CI. NB: verify in this ticket whether codex also self-sandboxes on Linux (if so, same non-nesting constraint as CODEXNEST applies). Until then Linux degrades to Claude-cold. **PARKED 2026-05-18:** macOS read-jail ships and is live-verified (CODEXNEST); Linux/CI honestly degrades to `claude_cold_fallback` with no false `codex_jailed`, so there is no correctness gap — only a coverage gap on Linux hosts. Unpark when CI/Linux paranoid-T3 coverage becomes load-bearing.",
+  "status": "PARKED",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1569; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

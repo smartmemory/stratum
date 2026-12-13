@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-REV-FU-2",
+  "description": "**Promote consensus findings.** **Shipped in compose `f590c79`.** `lib/review-normalize.js:405` stamps `consensus:true` and boosts confidence on findings both Claude and Codex flag, so the cockpit can highlight high-conviction issues. 21/21 cross-model tests.",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1512; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

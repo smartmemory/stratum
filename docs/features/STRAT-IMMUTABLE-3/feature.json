@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-IMMUTABLE-3",
+  "description": "**PostToolUse guard (optional):** hook that watches for Edit/Write targeting `*.stratum.yaml` files during active flows. Status note (forge ROADMAP-ARCHIVE.md:539): no Python hook mechanism exists; pipeline file hash in build.js covers the primary threat",
+  "status": "PARKED",
+  "phase": "STRAT-IMMUTABLE: Spec Immutability During Execution",
+  "position": 112,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:539; compose ROADMAP.md:602; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

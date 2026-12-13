@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-PAR-3",
+  "description": "**Executor dispatch + `stratum_parallel_done`:** decompose returns `execute_step` with `step_mode: \"decompose\"`. `parallel_dispatch` returns task graph with resolved source ref. New MCP tool `stratum_parallel_done` for batch result reporting with require semantics (all/any/N). 10 tests.",
+  "status": "COMPLETE",
+  "phase": "STRAT-PAR: Parallel Task Decomposition",
+  "position": 74,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:337, ROADMAP-ARCHIVE.md:1490; compose ROADMAP.md:361; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

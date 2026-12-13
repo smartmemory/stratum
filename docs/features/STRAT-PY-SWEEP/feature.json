@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-PY-SWEEP",
+  "description": "Consumer cutover sweep (record created from docs/features/STRAT-PY-SWEEP/design.md; full design in the feature folder.)",
+  "status": "COMPLETE",
+  "phase": "STRAT-PY-RETIRE: Python Engine Retirement",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-PY-SWEEP/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "STRAT-PY-RETIRE epic CLOSED 2026-07-18; guardBin unpin (row 4) verified (docs/plans/2026-07-11-strat-py-retire-progress.md:54)"
+}

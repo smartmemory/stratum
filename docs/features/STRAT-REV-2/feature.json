@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-REV-2",
+  "description": "**Lens library:** 4 review prompts (diff-quality, contract-compliance, security, framework) with `LensFinding` contract. Each lens declares a **confidence gate** (minimum confidence threshold, e.g. security=8/10, diff-quality=6/10) — findings below the gate are suppressed. Each lens also declares a **false-positive exclusion list** (e.g. security lens excludes DoS/rate-limiting, memory safety in memory-safe languages, absent hardening without concrete risk). Inspired by gstack `/cso` zero-noise pattern.",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "position": 80,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:357; compose ROADMAP.md:381; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

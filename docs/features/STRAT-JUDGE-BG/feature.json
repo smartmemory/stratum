@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-JUDGE-BG",
+  "description": "**Background judge kernel runs** (follow-up to STRAT-AGENT-BG). `stratum_judge` blocks for the whole T1/T2/T3 loop. The detached-child path doesn't apply (in-process kernel, multi-stage) — needs the generic server-side bg-job registry from STRAT-AGENT-BG-CLAUDE (task + tee + sentinel). Same shape could later cover `stratum_goal`/`stratum_decompose`/`stratum_distill`. **SUPERSEDED 2026-09-15** by the TS cutover: the TS MCP server exposes no `stratum_judge` tool — the judge kernel (`ts/src/judge/`) is an internal dependency of guard transitions and judged `ensure` checks, so there is no blocking judge call to background. `stratum_goal`/`stratum_decompose`/`stratum_distill` likewise do not exist as TS tools. Re-file if a synchronous judge tool is ever added. Status note (forge ROADMAP-ARCHIVE.md:1583): (2026-09-15)",
+  "status": "SUPERSEDED",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1583; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

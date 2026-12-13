@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-COMPOSE-CODEX-COMPANION",
+  "description": "Programmatic compose ↔ Codex bridge that runs Codex from inside compose pipelines (not just human-driven `/codex:review`). Returns canonical `ReviewResult` JSON, integrates with Stratum's `stratum_agent_run` contract. **Shipped; forge-top row stale until 2026-05-30 (7th confirmed stale-row instance, [[feedback_verify_roadmap_rows_vs_disk]]).** `stratum_agent_run(type=\"codex\")` lives at `stratum-mcp/src/stratum_mcp/server.py:132` (commit `58c068b`); compose calls it programmatically via `compose/lib/stratum-mcp-client.js:482/510` (`agentRun`/`runAgentText` → `stratum_agent_run` type=codex), and the pipeline consumer `runCrossModelReview` (`compose/lib/build.js:2460`) dispatches Codex and returns canonical `CrossModelReviewResult` (ReviewResult + consensus/claude_only/codex_only). The capability landed under T2-F5 + STRAT-REV-7 / STRAT-XMODEL-PARITY and was never relabeled to this ticket. Verified by the 2026-05-30 sweep.",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1550; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

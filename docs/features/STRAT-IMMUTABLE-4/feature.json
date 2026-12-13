@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-IMMUTABLE-4",
+  "description": "**Gate criteria protection:** `build.js` hashes `settings.json` policy fields at build start, verifies before gate resolution. Policy mutation detected → `POLICY_MODIFIED` error, build halts.",
+  "status": "COMPLETE",
+  "phase": "STRAT-IMMUTABLE: Spec Immutability During Execution",
+  "position": 140,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:540; compose ROADMAP.md:603; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

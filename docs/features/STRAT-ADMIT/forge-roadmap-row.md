@@ -1,0 +1,7 @@
+# STRAT-ADMIT: forge-top ROADMAP.md row, verbatim
+
+Moved here 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1) from forge/ROADMAP.md:73 (section "Standalone Tickets — Active and Planned"), where it is now a one-line pointer to this record. Text below is the row exactly as it stood.
+
+| # | Feature | Description | Status |
+|---|---------|-------------|--------|
+| — | STRAT-ADMIT | **Pre-commit admission gate for skill-class assets** (guardrail 5 of every apply path, named since STRAT-DISTILL-APPLY but never specified). Three critics intercepting disjoint classes of harm (structural validity / behavioral harmlessness / semantic consistency with claimed evidence), subset-level marginal-gain admission over the existing pool, and lineage captured **at authoring time** with a revert that walks descendants instead of reporting only the asset it removed. Grounded in the contamination chain that STRAT-DISTILL's own inventory phase creates: a defective asset becomes reference material for the next one, so per-asset rollback recovers little (arXiv:2608.05810 — mechanism only, magnitudes explicitly barred from becoming thresholds). Review falsified the original memory-class exemption: this repo's memory format carries `**How to apply:**` sections, so notes ARE instructions — memory-class applies run the critics and subset admission, and skip only lineage. **Hard precondition** for extending any apply path to skills/agents/commands. DESIGN ONLY, not implemented. `stratum/docs/features/STRAT-ADMIT/`. | PLANNED |

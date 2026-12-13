@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-PAR-1",
+  "description": "**IR v0.3 schema:** add `decompose` and `parallel_dispatch` step types to spec. `decompose` emits a TaskGraph (tasks with `files_owned`, `files_read`, `depends_on`). `parallel_dispatch` consumes a TaskGraph with `max_concurrent`, `isolation`, `require`, `merge`, `intent_template`. Backward-compatible superset of v0.2.",
+  "status": "COMPLETE",
+  "phase": "STRAT-PAR: Parallel Task Decomposition",
+  "position": 72,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:335, ROADMAP-ARCHIVE.md:1488; compose ROADMAP.md:359; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

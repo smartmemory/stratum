@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-REV-6",
+  "description": "**Pipeline integration:** replace `review_check` with `parallel_review` in `build.stratum.yaml`",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "position": 84,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:361; compose ROADMAP.md:385; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

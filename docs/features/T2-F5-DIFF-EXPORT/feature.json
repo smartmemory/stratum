@@ -1,0 +1,10 @@
+{
+  "code": "T2-F5-DIFF-EXPORT",
+  "description": "Capture per-task diffs before worktree cleanup (record created from docs/features/T2-F5-DIFF-EXPORT/design.md; full design in the feature folder.)",
+  "status": "COMPLETE",
+  "phase": "Track 2: MCP Server + Claude Code (stratum-mcp)",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/T2-F5-DIFF-EXPORT/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "commits 022edb4, 172aa16, f47762e; CHANGELOG.md:2325"
+}

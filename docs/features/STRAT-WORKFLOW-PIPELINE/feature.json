@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-PIPELINE",
+  "description": "**No-barrier stage staggering.** ~~`ParallelExecutor.run()` fans out one task list and `gather`s to a barrier~~ — gap **verified real** (unlike `-IMPERATIVE`), but one *mechanic* already existed: `depends_on` waiters don't hold semaphore slots (`parallel_exec.py:445`), so item-level staggering already worked — what was absent was the stage abstraction, output threading, and any way to author a pipeline over a list. **COMPLETE** (2026-05-30, stratum branch `strat-workflow-pipeline`) — new `pipeline` IR step type **desugars** (`source × stages`) into the existing `depends_on` graph and reuses `ParallelExecutor` verbatim (no second engine); item A reaches stage 2 while item B is still in stage 0. v1: linear stages, 1:1 per item, per-stage `agent` (cross-model pipelines), `{prev}`/`{prev_raw}` output threading, **item-scoped** `require` + per-item failure isolation, `items[]` canonical aggregate. Shared `expand_pipeline_tasks` keeps advertised-surface == dispatched-graph; `_collapse_pipeline_items` enumerates the full graph so the client-dispatched path can't bypass `require`. 27 tests; combined suite 1767 passed; Codex design 6 / blueprint 4 / impl 2 rounds → CLEAN. Deferred follow-ups: `-PIPELINE-FANOUT` (within-stage fan-out + conditional routing), `-PIPELINE-STAGEOPTS` (per-stage cert/timeout). `docs/features/STRAT-WORKFLOW-PIPELINE/{design,blueprint,plan,report}.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1531; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

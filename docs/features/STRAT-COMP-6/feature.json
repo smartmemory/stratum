@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-COMP-6",
+  "description": "Web gate resolution: when `compose start` is running, gates resolve through the web UI (Gate View) instead of CLI readline. CLI falls back to readline when server is not running",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 59,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:221, ROADMAP-ARCHIVE.md:1445; compose ROADMAP.md:249; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-VOCAB-2",
+  "description": "**`vocabulary_compliance` ensure function:** built-in Stratum ensure that scans `result.files_changed` for rejected aliases (whole-word, case-sensitive). Returns violations with file, line, rejected term, canonical replacement, and reason. Registered in `_ENSURE_BUILTINS` (`stratum-mcp/src/stratum_mcp/executor.py`).",
+  "status": "COMPLETE",
+  "phase": "STRAT-VOCAB: Vocabulary Enforcement",
+  "position": 108,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:520; compose ROADMAP.md:583; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status COMPLETE taken from compose ROADMAP.md (newest) over older PLANNED"
+}

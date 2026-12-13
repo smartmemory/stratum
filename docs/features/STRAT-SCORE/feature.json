@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-SCORE",
+  "description": "`score_expr` — numeric scoring for iteration loops, best-result tracking, score-aware stagnation, enriched `exit_criterion` context (`best_score`, `prior_scores`, `iteration`), best-result auto-select and substitution in `process_step_result`",
+  "status": "COMPLETE",
+  "phase": "Track 2: MCP Server + Claude Code (stratum-mcp)",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1139; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-COMP-8",
+  "description": "~~Active build dashboard~~ **SUPERSEDED by COMP-UI.** Build state visibility distributed across COMP-UI-2 (sidebar: active step, progress) and COMP-UI-3 (context panel: retries, violations, audit trail).",
+  "status": "SUPERSEDED",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 61,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:223, ROADMAP-ARCHIVE.md:1447; compose ROADMAP.md:251; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status SUPERSEDED taken from compose ROADMAP.md (newest) over older SUPERSEDED/COMPLETE"
+}

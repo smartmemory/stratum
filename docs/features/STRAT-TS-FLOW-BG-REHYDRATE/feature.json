@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-TS-FLOW-BG-REHYDRATE",
+  "description": "Detached flows survive a server restart (record created from the feature folder docs/features/STRAT-TS-FLOW-BG-REHYDRATE/; full design there.)",
+  "status": "COMPLETE",
+  "phase": "STRAT-PY-RETIRE: Python Engine Retirement",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-TS-FLOW-BG-REHYDRATE/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "commit 8d9aa06; CHANGELOG.md:1537"
+}

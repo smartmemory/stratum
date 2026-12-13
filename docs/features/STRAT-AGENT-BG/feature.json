@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-AGENT-BG",
+  "description": "**Background agent runs + harness-native watch bridge** (first STRAT-AGENT-VIS slice). `stratum_agent_run(background=True)` (codex-only v1) reuses the T2-F5 durable-child machinery: detached spawn, JSONL stream + completion sentinel under `~/.stratum/agent_runs/<run_id>/`, immediate `{run_id, stream_path, pid, watch_cmd}` return. New `stratum_agent_poll` (restart-proof, tail-capped) + `stratum-mcp watch <run_id> [--json]` CLI (line-buffered tailer, exits with agent rc) — run the watch via Bash `run_in_background` and the run is listed below the statusline, streams via TaskOutput, and re-invokes the model on completion: native-subagent UX for an MCP-dispatched agent. `stratum_cancel_agent_run` extended to bg runs (pid+start-time identity, group-leader check, SIGTERM group). macOS `proc_start_time` moved `ps`→`libproc` (identity format change: pre-upgrade persisted reparent handles classify `failed`, safe degrade). Built by codex via `stratum_agent_run(write=True)` (dogfood); codex adversarial review 3 findings (registry path traversal → killpg exposure, unbounded stream scan, `--json` purity) all fixed + regression-tested; live golden flow verified end-to-end (bg launch → watch below statusline → auto re-invoke, rc=0). 48 targeted tests; full suite 1508. `stratum/docs/features/STRAT-AGENT-BG/{design,report}.md`. Status note (forge ROADMAP-ARCHIVE.md:1577): (2026-07-10)",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1577; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

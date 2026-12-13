@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-TIER-3",
+  "description": "**Compose integration:** `build.js` reads tier from step, passes model to connector. Audit trail records which model ran each step. Cost tracking per tier.",
+  "status": "COMPLETE",
+  "phase": "STRAT-TIER: Model Tier Routing",
+  "position": 90,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:464; compose ROADMAP.md:519; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status COMPLETE taken from compose ROADMAP.md (newest) over older PLANNED"
+}

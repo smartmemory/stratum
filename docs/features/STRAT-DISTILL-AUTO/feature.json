@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-DISTILL-AUTO",
+  "description": "Automatic distiller run (follow-up to the manual STRAT-DISTILL v1 distiller) (record created from the feature folder docs/features/STRAT-DISTILL-AUTO/; full design there.)",
+  "status": "PLANNED",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-DISTILL-AUTO/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "design.md:3 \"PLANNED (follow-up to STRAT-DISTILL v1, filed 2026-06-14)\""
+}

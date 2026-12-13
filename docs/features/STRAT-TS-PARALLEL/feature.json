@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-TS-PARALLEL",
+  "description": "Port the parallel kernel to the TS engine (record created from docs/features/STRAT-TS-PARALLEL/design.md; full design in the feature folder.)",
+  "status": "PARKED",
+  "phase": "STRAT-PY-RETIRE: Python Engine Retirement",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-TS-PARALLEL/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "design.md:3 \"PAUSED (2026-07-11) after slices A+B\"; 91a02e4 \"PAUSE ... dead-on-arrival\"; slices A+B shipped a99ae94, eda6ff5"
+}

@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-JUDGE-T3-READJAIL-CODEXNEST",
+  "description": "**Non-nesting primitive for the codex read-jail.** Filed 2026-05-18 from the READJAIL live gate. `sandbox-exec` cannot wrap `codex exec` (nested Apple Seatbelt → EPERM at startup, verified). **Shipped 2026-05-18 (stratum `16c5b8b` on `main`; supersedes the off-main `bdde978`):** ephemeral Docker container as the non-nesting jail — only readable host path is the `:ro`-bound staged turn tree, codex run `--dangerously-bypass-approvals-and-sandbox` inside (container *is* the externally-enforced sandbox). `JailDriver` seam (`sandbox.py`: `SandboxExecJailDriver` inert, `DockerJailDriver`, `select_jail_driver`), vendored pinned image (`judge/jail/Dockerfile`, `@openai/codex@0.130.0`, non-root), verifier/kernel/contract layer untouched. **Blocking live gate PASSED for real** on macOS (real gpt-5.4 turn read an unguessable planted token through the real connector path + namespace-deny check); verification is host-scoped (`_docker_readjail_verified()` — Darwin or explicit `STRATUM_DOCKER_READJAIL_VERIFIED=1`), NOT a global flip — Codex review caught and corrected an over-claiming global `True`. `codex_jailed` provenance now real wherever the host is verified; Linux/CI still degrades to `claude_cold_fallback` (carried by `-LINUX`). (Provenance note: the code + CHANGELOG `[STRAT-JUDGE-T3-READJAIL-CODEXNEST]` shipped on `main`, but the `docs/features/STRAT-JUDGE-T3-READJAIL-CODEXNEST/` design/report dir was never committed — evidence lives in the CHANGELOG + `src/stratum/judge/sandbox.py` + `judge/jail/Dockerfile`.)",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1567; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

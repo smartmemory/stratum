@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-GOAL",
+  "description": "**`/goal`-equivalent built on STRAT-JUDGE.** First production caller of the kernel. Exposed as `stratum_goal` MCP tool — takes a predicate list (not prose), `max_turns`, `stakes_mode`, and runs the worker→judge loop until met or budget exhausted. **Three-mode rollout, each gated on prior-mode data:** (1) Shadow — loop runs alongside real work, never binding, logs what it would have decided; human stops manually. (2) Advisory — loop suggests \"met,\" human confirms or rejects; produces the highest-value label data. (3) Autonomous scoped by predicate class — `deterministic` predicates go autonomous once Mode 2 shows high agreement; `judged` predicates stay advisory until T3 paranoid shows similar agreement. Graduated trust by predicate class, not by goal. **Adversarial seed corpus:** hand-crafted 5-10 \"looks-met-but-isn't\" cases (tests disabled rather than fixed, code that compiles but isn't wired, design criteria satisfied in name only) as unit tests for T2/T3 — daily work won't reliably surface these because humans don't try to fail in interesting ways. Sourced from `feedback_review_loops_catch_unwired` failure patterns. **v1 committed 2026-05-15** (`docs/features/STRAT-GOAL/`, CHANGELOG `[STRAT-GOAL-V1]`, `compose/contracts/goal-result.json`): 4 MCP tools (stratum_goal/_status/_decide/_archive), mode matrix (shadow-driven/shadow-observed/advisory/autonomous), FlowState.synthetic, 7-case adversarial corpus, 240 new tests. v2 (live SmartMemory autonomy resolution, T3 paranoid mode for judged predicates, per-class trust escalation) remains.",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1562; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

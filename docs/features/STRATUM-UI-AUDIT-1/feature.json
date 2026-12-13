@@ -1,0 +1,10 @@
+{
+  "code": "STRATUM-UI-AUDIT-1",
+  "description": "Audit: what a cockpit can show of Stratum today, and the gaps (record created from the feature folder docs/features/STRATUM-UI-AUDIT-1/; full design there.)",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRATUM-UI-AUDIT-1/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "audit.md delivered, commit 3800d44 (read-only audit, owner-asked 2026-10-29)"
+}

@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-FLOW-DETACH",
+  "description": "fully-detached stratum pipelines (record created from docs/features/STRAT-FLOW-DETACH/design.md; full design in the feature folder.)",
+  "status": "PLANNED",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-FLOW-DETACH/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "design.md:3 \"DESIGN, codex-reviewed 2026-07-11, GATED ON A CONSUMER CHECK (likely PARK)\"; no build commit"
+}

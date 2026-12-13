@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-NAMING",
+  "description": "**Formalize the two-tier vocabulary.** Document `workflow` = authored definition, `flow` = running execution, in SPEC.md/README + docstrings; ensure the boundary is consistent (`stratum_list_workflows` lists definitions; `FlowState`/`flow_id` are executions). No mass rename — definition/instance split is intentional. Add a \"workflow vs flow\" glossary entry and a positioning note: Stratum = **governed, portable, cross-model workflows** (the cross-client answer to Claude Code dynamic workflows). Status note (forge ROADMAP-ARCHIVE.md:1529): (2026-05-29, stratum `4ab433f` on branch `strat-workflow-naming`) — SPEC.md \"Terminology: Workflow vs Flow\" (3-layer glossary: workflow / flow / flow execution), README \"Workflow vs Flow\" + positioning note, and docstrings on `stratum_list_workflows`/`@flow`/`FlowState`. Refined to a 3-layer split during the Codex doc-review gate: `flow` = executable DAG *definition*, `flow execution` = the run (the original \"flow = running execution\" prose conflated the two). No rename. `docs/features/STRAT-WORKFLOW-NAMING/design.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1529; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

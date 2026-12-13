@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-PAR-4",
+  "description": "**Compose parallel dispatch:** `build.js` handles `parallel_dispatch` — git worktree per task under `.compose/par/`, dispatch up to `max_concurrent` agents, collect diffs via `git diff --cached HEAD`, apply in topo order with `git apply --check`. Conflict detection sets `mergeStatus='conflict'`. Falls back to shared cwd if not a git repo. 19 tests.",
+  "status": "COMPLETE",
+  "phase": "STRAT-PAR: Parallel Task Decomposition",
+  "position": 75,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:338, ROADMAP-ARCHIVE.md:1491; compose ROADMAP.md:362; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

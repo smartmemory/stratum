@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-COMP-5",
+  "description": "Build visibility: extend server file watcher to `.compose/` and `active-build.json`, broadcast build state via WebSocket",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 58,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:220, ROADMAP-ARCHIVE.md:1444; compose ROADMAP.md:248; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

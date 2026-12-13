@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-PYPI",
+  "description": "Published to PyPI as `stratum-py` 0.1.1",
+  "status": "COMPLETE",
+  "phase": "Track 1: Python Library (stratum-py)",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1096; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

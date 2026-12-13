@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-HITL",
+  "description": "`await_human()` HITL gate",
+  "status": "COMPLETE",
+  "phase": "Track 1: Python Library (stratum-py)",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1090; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

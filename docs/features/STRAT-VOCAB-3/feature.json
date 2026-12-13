@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-VOCAB-3",
+  "description": "**Compose integration:** `compose init` scaffolds a comments-only `contracts/vocabulary.yaml` (inert until edited). `compose build`/`build --quick` append the `vocabulary_compliance` ensure to the `review` step by default (gated: default-ON via `capabilities.vocabularyCompliance`, file-existence makes it byte-identical when absent). Violations surface as must-fix findings in the review fix loop. See `docs/features/STRAT-VOCAB-3/design.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-VOCAB: Vocabulary Enforcement",
+  "position": 109,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:521; compose ROADMAP.md:584; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status COMPLETE taken from compose ROADMAP.md (newest) over older PLANNED"
+}

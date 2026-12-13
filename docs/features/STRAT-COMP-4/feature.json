@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-COMP-4",
+  "description": "Vision store unification: reconcile `VisionWriter` (CLI) and `VisionStore` (server) conventions — `featureCode` format mismatch, race-free shared access",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 57,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:219, ROADMAP-ARCHIVE.md:1443; compose ROADMAP.md:247; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

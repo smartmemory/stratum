@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-IMMUTABLE-2",
+  "description": "**Integrity check on step transitions:** `stratum_step_done` and `stratum_parallel_done` recompute checksum and compare. Mismatch → `spec_modified` error, flow halts. Pipeline file hash verified from disk in `build.js` before each step transition.",
+  "status": "COMPLETE",
+  "phase": "STRAT-IMMUTABLE: Spec Immutability During Execution",
+  "position": 111,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:538; compose ROADMAP.md:601; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

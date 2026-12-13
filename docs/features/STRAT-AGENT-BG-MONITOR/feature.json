@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-AGENT-BG-MONITOR",
+  "description": "**Per-event streaming into the session via the Monitor tool** (COMPLETE 2026-07-10: `watch --events [--kinds=...]` shipped in stratum 94a4477, see `stratum/docs/features/STRAT-AGENT-BG-MONITOR/`) (option-3 follow-up to STRAT-AGENT-BG). `watch --json` stdout is already pure JSONL (Monitor-compatible); this ticket is the curated event surface: a `watch --events [--kinds=...]` mode emitting one selective line per meaningful event (assistant text, tool-use summaries, errors — filtered, line-buffered, never the firehose) + the documented Monitor recipe (`Monitor(command: \"stratum-mcp watch <run_id> --events\")`) so each agent event lands as an inline session notification without a re-invocation gate. Complements (not replaces) the Bash-watcher bridge: Bash = task-list entry + completion wake; Monitor = live per-event interrupts. Coverage rule: the event filter must emit on every terminal state, not just happy-path.",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1579; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

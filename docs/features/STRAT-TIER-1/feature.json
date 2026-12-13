@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-TIER-1",
+  "description": "**IR schema extension:** add optional `model_tier` field to step definitions (`critical` → Opus, `standard` → Sonnet/inherit, `fast` → Haiku). Backward-compatible — absent field means inherit.",
+  "status": "COMPLETE",
+  "phase": "STRAT-TIER: Model Tier Routing",
+  "position": 88,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:462; compose ROADMAP.md:517; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status COMPLETE taken from compose ROADMAP.md (newest) over older PLANNED"
+}

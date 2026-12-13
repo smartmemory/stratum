@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-REOPEN-FAILED-1",
+  "description": "Reopen a terminally failed run. KILLED (2026-09-17), superseded by compose COMP-RESUME-CHECKPOINT-1 (record created from the feature folder docs/features/STRAT-REOPEN-FAILED-1/; full design there.)",
+  "status": "SUPERSEDED",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-REOPEN-FAILED-1/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "design.md:3 \"KILLED (2026-09-17): do not build ... Superseded by compose COMP-RESUME-CHECKPOINT-1\""
+}

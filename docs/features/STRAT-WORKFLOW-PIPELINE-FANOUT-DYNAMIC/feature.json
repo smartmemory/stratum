@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-PIPELINE-FANOUT-DYNAMIC",
+  "description": "**Unbounded within-stage fan-out (1→runtime K, no author cap).** Filed 2026-05-30 from `-PIPELINE-FANOUT` (which shipped the *bounded* ≤K split). The honest boundary of bounded fan-out: when the split list can exceed any static K, the static grid can't pre-materialize enough lanes — this needs the **real engine change** `-PIPELINE-FANOUT` avoided: **mid-run task injection** into `ParallelExecutor`'s construction-fixed task set (`__init__` builds all asyncio tasks + the done-event map up-front, `run()` creates them once — no mechanism to add tasks after start). Likely co-lands with the TS port ([[project_stratum_ts_port]]) or `-BG`. Owner: stratum. **Assessed 2026-05-31 (verify-first vs `parallel_exec.py`): DEFER-TO-TS.** A Python v1 is buildable but requires an architecturally-awkward `ParallelExecutor` refactor (mid-run task injection into the construction-fixed asyncio task set + done-event map; `__init__:236`/`run():292`); the shipped bounded `-PIPELINE-FANOUT` already covers ~90% of cases (K-element lists), and TS gives a clean async-native task-spawn substrate. Redoing the Python refactor only to discard it at the port is poor effort — deferred, not built. **SUPERSEDED (2026-07-10):** STRAT-TS-PORT P4 (stratum d182020) shipped engine-owned fanout in TS — items materialize at runtime from the resolved `over` array with no static K cap, concurrency-capped workers, per-item lifecycle events; the mid-run-task-injection refactor this row deferred is moot.",
+  "status": "SUPERSEDED",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1534; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

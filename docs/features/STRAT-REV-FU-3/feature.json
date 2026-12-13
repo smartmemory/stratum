@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-REV-FU-3",
+  "description": "**Harden the fallback confidence path.** **Shipped in compose `f590c79`.** `lib/review-normalize.js` stamps `applied_gate` on findings missing it and drops findings whose confidence < `applied_gate` (defensive invariant), closing the silent-drop bug. 21/21 cross-model tests.",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1513; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

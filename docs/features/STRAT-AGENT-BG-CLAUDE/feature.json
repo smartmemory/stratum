@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-AGENT-BG-CLAUDE",
+  "description": "**Background mode for `type=\"claude\"` agent runs** (follow-up to STRAT-AGENT-BG). The claude connector is in-process `claude_agent_sdk.query()` — no detached child to reparent. Design: server-side `asyncio.create_task` + tee of the event stream to the same registry JSONL shape (+ synthetic sentinel on completion), so poll/watch/cancel work identically. Honest caveat: backgroundable but NOT restart-survivable (document; a server restart terminalizes the run as `error`). **Closed 2026-09-15:** shipped by stratum `c44e08e` (`STRAT-AGENT-BG-WRITE-1`, 07-19) — claude bg runs execute in a Worker Thread (`ts/src/connectors/claude-bg-worker.ts`) writing Codex-compatible JSONL, run/poll/cancel work identically, `worker.terminate()` gives death-confirmed cancel. The asyncio design above was the retired python engine's; the TS port used a worker thread instead. Restart caveat is honoured: poll returns `child_died_without_sentinel` after a server restart (WRITE-1 design D3). The 2026-09-05 reconciliation missed this. Status note (forge ROADMAP-ARCHIVE.md:1581): (2026-07-19, shipped as part of STRAT-AGENT-BG-WRITE-1)",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1581; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

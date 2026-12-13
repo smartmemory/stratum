@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-BUDGET-DOLLARS",
+  "description": "**Token→USD dollar enforcement (follow-up to -BUDGET).** -BUDGET records `usd` but cannot enforce it: per-call cost isn't computed on the MCP path (connectors emit token counts; codex hardcodes `cost_usd=0`; `litellm.completion_cost` lives only in the library executor). Add a per-model token→USD pricing table so `usd` becomes an enforced run-budget axis. Also scope optional consumer-reported usage on `stratum_step_done` so normal (consumer-dispatched) steps can debit. Status note (forge ROADMAP-ARCHIVE.md:1538): (2026-05-30, stratum branch `strat-workflow-budget-dollars`) — static `MODEL_PRICING` table (`pricing.py`, no litellm dep; `STRATUM_MODEL_PRICING_JSON` override) prices token counts; `accumulate_usage` derives dollars when `cost_usd≤0` so both server-dispatched debit sites get dollars free; `budget_exhausted` enforces `usd`; `init_budget_state` yields a ledger for a `usd`-only budget. `stratum_step_done` gains optional consumer `usage` ({input/output_tokens,model} or pre-priced {tokens,dollars}), debited after validation across all outcomes (retry-storm safe), child-flow teardown on hard-stop. All inputs sanitized (negative/NaN/non-string/unhashable → $0, never raise/poison). Unknown model → $0 + one-time warning. Client-dispatched parallel usage deferred (server-dispatched IS covered); no IR/schema change. Codex design 3 / impl 4 rounds → CLEAN; 25 new tests, full suite 1819 passed. `docs/features/STRAT-WORKFLOW-BUDGET-DOLLARS/design.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1538; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-PIPELINE-FANOUT",
+  "description": "**Within-stage fan-out (1→many) for pipelines.** Filed 2026-05-30 from `-PIPELINE` v1 (linear 1:1 only); conditional routing/early-exit split out to `-PIPELINE-ROUTE` (COMPLETE). **COMPLETE** (2026-05-30, stratum branch `strat-workflow-pipeline-fanout`) — scoped to **bounded data-driven map-reduce**: a `fanout: {max: K, require}` stage emits a list → ≤K parallel lanes (`item{i}::stage{j}::lane{k}`) → a `join: true` stage reduces survivors. **No engine change** — K lanes pre-materialized on the static grid; unfilled lanes (past the runtime list length) ride the `-PIPELINE-ROUTE` `skipped` primitive (the predicted prerequisite); the one new primitive is the **multi-predecessor join** (engine's first >1-dep task, binds `{prevs}`/`{prevs_raw}` = surviving lane outputs). Split-output contract (list / JSON-array string, else split fails; `len>K` fails) validated in a `_run_one` split-role hook; lane `{item}=L[k]` + `{source}`=parent; **lane-require** (survivors-governed, new join dep-gate) vs **item-require** (unchanged); server collapse omits lane indices + reads fill from status; fan-out is server-dispatched only (fanned-out `_done` rejected). 33 tests, full suite 1879; Codex design 5 / impl 2 rounds → CLEAN. Deferred follow-ups: `-PIPELINE-FANOUT-DYNAMIC` (unbounded — the real engine change: mid-run task injection), fixed-count replicate/best-of-N. `docs/features/STRAT-WORKFLOW-PIPELINE-FANOUT/design.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1533; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-ENG-1",
+  "description": "IR v0.2 schema: `workflow:` declaration, inline steps (`agent`, `intent`, `on_fail`, `next`), `flow:` composition, gates, policy, skip, rounds",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 47,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:182, ROADMAP-ARCHIVE.md:1434; compose ROADMAP.md:210; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

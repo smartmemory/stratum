@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-SEARCH",
+  "description": "Evaluator-driven recursive expansion (S1 evaluate step shipped; S2 recursion, S3 backtrack, S4 judge, S5 inconclusive open) (record created from the feature folder docs/features/STRAT-SEARCH/; full design there.)",
+  "status": "PARTIAL",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-SEARCH/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "S1 evaluate step shipped 3904429 (CHANGELOG.md:1116); S2-S5 not built (design.md:336-340)"
+}

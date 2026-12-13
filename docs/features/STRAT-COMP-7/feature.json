@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-COMP-7",
+  "description": "Agent stream bridge: CLI writes tool_use events to `.compose/build-stream.jsonl`, server watches and pipes to AgentStream SSE",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 60,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:222, ROADMAP-ARCHIVE.md:1446; compose ROADMAP.md:250; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

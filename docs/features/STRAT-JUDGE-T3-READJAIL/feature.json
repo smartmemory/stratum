@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-JUDGE-T3-READJAIL",
+  "description": "**Hard read-jail + cross-model adversary for T3.** Filed 2026-05-18 from STRAT-JUDGE v2 slice 1. **Shipped 2026-05-18 as honest-degrade (PARTIAL):** full read-jail machinery built and the design's *mandatory live gate* run — which empirically **falsified** the premise: real `codex exec` EPERMs under macOS `sandbox-exec` (codex self-applies Seatbelt; Seatbelt can't nest), so `sandbox-exec` is the wrong primitive for jailing codex, not a profile gap. Per the blocking-gate contract the feature was re-scoped honestly rather than ship a false guarantee: `read_jail_available()` gated False, `paranoid` T3 degrades to in-process Claude cold-read with per-predicate `t3` provenance = `claude_cold_fallback` + residual stated verbatim; the connector/profile machinery (OS-jail proven for ordinary processes via `/bin/cat`) ships intact as substrate one flag-flip from active. CHANGELOG `[STRAT-JUDGE-T3-READJAIL]`, `docs/features/STRAT-JUDGE-T3-READJAIL/{design,blueprint,plan,report}.md`; 8 Codex rounds + live gate → CLEAN; 659 tests green. **2026-05-18 update:** the hard cold-read codex jail now ships — `STRAT-JUDGE-T3-READJAIL-CODEXNEST` (below) delivered the non-nesting Docker primitive and its live gate PASSED, activating the dormant `codex_jailed` lane on macOS-verified hosts. The remaining Linux/CI path (`-LINUX`) is PARKED — honest degrade, no correctness gap — so this line is functionally settled with no open work. **Marked COMPLETE 2026-06-10:** all in-scope work shipped (macOS jail live via CODEXNEST); the only residual is the Linux coverage gap, broken out into and owned entirely by the PARKED `STRAT-JUDGE-T3-READJAIL-LINUX` ticket below.",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1566; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

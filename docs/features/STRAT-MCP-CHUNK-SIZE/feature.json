@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-MCP-CHUNK-SIZE",
+  "description": "`mcp__stratum__stratum_agent_run` returned a stream-chunk-size error on large Codex `--json` preambles; agents fell back to `general-purpose` Agent dispatch. **Shipped in stratum 2026-05-01 (`e2d03d7`); forge-top row was stale until 2026-05-17.** Root cause: asyncio default 64 KiB `StreamReader` buffer on codex stdout. Fix: env-tunable `_CODEX_STDOUT_LIMIT` (default 4 MiB, 64 KiB floor) passed as `limit=` to both `create_subprocess_exec` calls in `connectors/codex.py`, plus actionable overrun error. 9 regression tests in `test_codex_chunk_size.py` (898 suite passing).",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1549; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

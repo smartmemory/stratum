@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-WORKFLOW-BUDGET",
+  "description": "**Run-wide budget ceiling across fan-out.** `BudgetCaps(max_turns, max_dollars, max_wall_clock_s)` exists but is scoped to the judge loop (`stratum_judge`); `parallel_exec` enforces only a per-task `timeout`. Generalize to a flow-execution-wide ceiling that every dispatched agent debits, with hard cutoff when exhausted. Promotes parked `idea_budget_ceilings`. Status note (forge ROADMAP-ARCHIVE.md:1537): (2026-05-29, stratum branch `strat-workflow-budget`) — flow-level `budget:` extended with `max_agent_dispatches`/`max_tokens`; `ms` reused as wall-clock (compute-seconds, resume-safe). Every server-dispatched agent (parallel tasks + `stratum_agent_run`) debits `FlowState.budget_state`; exhaustion → `terminal_status=budget_exhausted` + cascade-cancel, recognized across all advancement/status/contract surfaces. Premise correction: the \"dollars + wall-clock, gap is scope not mechanism\" claim was verified wrong for dollars — connectors emit tokens only (codex `cost_usd=0`), so dollars are recorded-not-enforced; true dollar enforcement split out to STRAT-WORKFLOW-BUDGET-DOLLARS. Judge-internal dispatches stay on their own `BudgetCaps` (documented v1 cut). 2 design-gate + 3 impl-review Codex rounds; 44 tests; full suite 1024 green. `docs/features/STRAT-WORKFLOW-BUDGET/{design,blueprint,report}.md`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-WORKFLOW: Dynamic-Workflow Parity + Naming Consolidation",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:1537; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}

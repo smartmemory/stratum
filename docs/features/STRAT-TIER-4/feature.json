@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-TIER-4",
+  "description": "**Hybrid chain presets:** built-in chain templates — `plan-execute-review` (Opus→Haiku→Sonnet), `review-fix` (Sonnet→Haiku), `security-audit` (Opus→Opus). Selectable in spec or via `compose build --chain`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-TIER: Model Tier Routing",
+  "position": 91,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:465; compose ROADMAP.md:520; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1); status COMPLETE taken from compose ROADMAP.md (newest) over older PLANNED"
+}

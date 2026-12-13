@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-TS-FLOWCTL",
+  "description": "Port flow-control leftovers to the TS engine (record created from docs/features/STRAT-TS-FLOWCTL/design.md; full design in the feature folder.)",
+  "status": "PARTIAL",
+  "phase": "STRAT-PY-RETIRE: Python Engine Retirement",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "docs/features/STRAT-TS-FLOWCTL/ (no roadmap row); migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)",
+  "statusEvidence": "commit/revert slice SHIPPED 2026-07-12 (3576c4d, build-brief.md:4); skip_step thin-KEEP, check_timeouts PARK (progress ledger :518)"
+}

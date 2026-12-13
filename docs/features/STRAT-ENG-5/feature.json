@@ -1,0 +1,10 @@
+{
+  "code": "STRAT-ENG-5",
+  "description": "Executor — routing and composition: `on_fail`/`next`, `flow:` sub-execution",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 51,
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "source": "forge ROADMAP-ARCHIVE.md:186, ROADMAP-ARCHIVE.md:1135, ROADMAP-ARCHIVE.md:1438; compose ROADMAP.md:214; migrated 2026-12-13 (FORGE-ROADMAPS-TO-COMPOSE-1)"
+}
