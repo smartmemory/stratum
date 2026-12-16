@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - PLAT-NODE24-SWITCH-1 (2026-12-16)
+
+- Tooling: JavaScript toolchain moves from Node 22 to Node 24 (`.nvmrc`, CI `setup-node`, `engines.node` where it named 22). Tests, builds and lint run clean on 24 in the trial (PLAT-NODE24-TRIAL-1).
+
 ## [Unreleased]
 
 - **FORGE-ROADMAPS-TO-COMPOSE-1: the stratum roadmap is now Compose records.** 126 new `docs/features/<CODE>/feature.json` records (23 before, 149 after): 91 from every STRAT-* row of the forge-top `ROADMAP.md` and `ROADMAP-ARCHIVE.md` with no record yet (status from compose `ROADMAP.md` where it carries the row, else the newest forge row; each record's `source` names the lines), and 35 from feature folders that had docs but no record (status from the folder's design/report/plan, the CHANGELOG and git history, cited in `statusEvidence`). `docs/plans/COMPOSE-ROADMAP.md` is regenerated from them (`compose roadmap generate`, no line dropped; `compose roadmap check`: lossless fixed point) and is now the canonical stratum roadmap. The four forge-top rows (STRAT-ADMIT, STRAT-AGENT-VIS, STRAT-AGENT-PEER-1, STRAT-NARRATIVE-1) became one-line pointers; each row is kept verbatim in its folder's `forge-roadmap-row.md`. Not given a record: `compose-speckit-substrate` and `pipeline-authoring` (lowercase design folders, not valid feature codes), and STRAT-AGENT-INTERP and STRAT-CODEGRAPH-1..3 (their records live in compose). Docs only.
