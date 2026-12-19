@@ -63,19 +63,23 @@ interface RunScan {
 }
 
 /** Every persisted run in the store whose canonical workspace is `root`. Unreadable runs are skipped. */
-async function scanStore(storeRoot: string, root: string): Promise<RunScan[]> {
+type ScanIssue = "store-unavailable" | "invalid-run" | "unattributed-offer";
+async function scanStore(storeRoot: string, root: string, issue?: (kind: ScanIssue) => void): Promise<RunScan[]> {
   let names: string[];
-  try { names = (await readdir(storeRoot)).filter((name) => name.endsWith(".json")).sort(); } catch { return []; }
+  try { names = (await readdir(storeRoot)).filter((name) => name.endsWith(".json")).sort(); } catch { issue?.("store-unavailable"); return []; }
   const scans: RunScan[] = [];
   for (const name of names) {
     let run: Record<string, unknown> | undefined;
-    try { run = record(JSON.parse(await readFile(join(storeRoot, name), "utf8"))); } catch { continue; }
-    if (run === undefined) continue;
+    try { run = record(JSON.parse(await readFile(join(storeRoot, name), "utf8"))); } catch { issue?.("invalid-run"); continue; }
+    if (!run || !Array.isArray(run.events) || run.events.some((event) => !record(event))) {
+      issue?.("invalid-run");
+      continue;
+    }
     const workspaceRoot = str(run.workspaceRoot);
     const runId = str(run.id);
     if (workspaceRoot === undefined || runId === undefined || await canonicalWorkspace(workspaceRoot) !== root) continue;
     let extracted: ReturnType<typeof failureRecordsOf>;
-    try { extracted = failureRecordsOf(run); } catch { continue; }
+    try { extracted = failureRecordsOf(run); } catch { issue?.("invalid-run"); continue; }
     await canonicalizeRecordRoots(extracted.records);
     scans.push({
       runId,
@@ -98,7 +102,7 @@ function succeededAt(scan: RunScan, stepId: string, after: number): string | und
   return undefined;
 }
 
-function outcomesOf(scan: RunScan, clusterOf: (revisionId: string) => string | undefined): LessonOutcome[] {
+function outcomesOf(scan: RunScan, clusterOf: (revisionId: string) => string | undefined, issue?: (kind: ScanIssue) => void): LessonOutcome[] {
   // First offer of each revision to each step id.
   const offers = new Map<string, { revisionId: string; stepId: string; index: number; at: string }>();
   for (const [index, event] of scan.events.entries()) {
@@ -115,7 +119,7 @@ function outcomesOf(scan: RunScan, clusterOf: (revisionId: string) => string | u
   const out: LessonOutcome[] = [];
   for (const offer of offers.values()) {
     const clusterId = clusterOf(offer.revisionId);
-    if (clusterId === undefined) continue; // an offer whose revision left the sidecar: nothing to attribute it to
+    if (clusterId === undefined) { issue?.("unattributed-offer"); continue; } // an offer whose revision left the sidecar: nothing to attribute it to
     const base = { revisionId: offer.revisionId, clusterId, runId: scan.runId, stepId: offer.stepId };
     // The latest matching failure by event position decides, so retries can cross watermarks.
     let failure: RunScan["failures"][number] | undefined;
@@ -128,6 +132,15 @@ function outcomesOf(scan: RunScan, clusterOf: (revisionId: string) => string | u
     out.push(success !== undefined ? { ...base, outcome: "held", at: success } : { ...base, outcome: "unknown", at: offer.at });
   }
   return out;
+}
+
+/** Attribute only identities retained by the caller's verified sidecar selection. */
+export async function observedOutcomes(store: string, root: string, revisions: ReadonlyMap<string, string>) {
+  const issues: ScanIssue[] = [];
+  const issue = (kind: ScanIssue) => { issues.push(kind); };
+  const scans = await scanStore(store, root, issue);
+  const offers = scans.flatMap((scan) => outcomesOf(scan, (id) => revisions.get(id), issue));
+  return { offers, issues };
 }
 
 async function sidecarIndex(root: string): Promise<Map<string, PatchCandidate>> {

@@ -1,3 +1,4 @@
+import { lessonEvidence } from "../learn/evidence.js";
 import { join } from "node:path";
 import { canonicalizeRecordRoots, canonicalWorkspace } from "../learn/workspace.js";
 import { resolveLearnConfig } from "../config/learn.js";
@@ -20,6 +21,7 @@ import { lockedSave, lockedRead } from "../engine/run_lock.js";
 
 const USAGE =
   "Usage: stratum learn <harvest|list|apply|revert|reconcile|egress> [--root <dir>] [--stage] [--json]\n" +
+  "       stratum learn evidence --json [--flows <dir>] [--root <dir>]\n" +
   "       stratum learn list --unreviewed [--json] [--if-enabled] [--root <dir>]\n" +
   "       stratum learn list --reviews [--json] [--if-enabled] [--flows <dir>] [--root <dir>]\n" +
   "       stratum learn retire <clusterId> --reason <text> (--fix-ref <sha> | --withdrawn) [--root <dir>]\n" +
@@ -59,6 +61,23 @@ export async function learnCommand(args: string[]): Promise<number> {
       return lifecycleCommand(subcommand, rest);
     case "harvest":
       return harvestCommand(rest);
+    case "evidence": {
+      const seen = new Set<string>();
+      for (let i = 0; i < rest.length; i++) {
+        const arg = rest[i]!;
+        if (seen.has(arg) || (arg !== "--json" && (!(arg === "--root" || arg === "--flows")
+          || !rest[i + 1] || rest[i + 1]!.startsWith("--")))) {
+          process.stderr.write(USAGE + "\n");
+          return 2;
+        }
+        seen.add(arg);
+        if (arg !== "--json") i++;
+      }
+      if (!seen.has("--json")) { process.stderr.write(USAGE + "\n"); return 2; }
+      const result = await lessonEvidence(flowsDirOf(rest), await rootOf(rest));
+      process.stdout.write(JSON.stringify(result) + "\n");
+      return 0;
+    }
     case "list":
       return listCommand(rest);
     case "apply":

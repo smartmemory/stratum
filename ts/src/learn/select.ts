@@ -118,6 +118,12 @@ function compare(a: ActiveLesson, b: ActiveLesson): number {
 export async function activeLessons(root: string): Promise<{
   lessons: ActiveLesson[]; diagnostics: SelectionDiagnostic[];
 }> {
+  const { lessons, diagnostics } = await lessonSelection(root);
+  return { lessons, diagnostics };
+}
+
+/** Share the strict sidecar reader and the receipt checks with the history view. */
+export async function lessonSelection(root: string) {
   root = await canonicalWorkspace(root);
   const diagnostics: SelectionDiagnostic[] = [];
   const report: Report = (diagnostic) => { diagnostics.push(diagnostic); };
@@ -185,5 +191,5 @@ export async function activeLessons(root: string): Promise<{
       detail: `superseded by apply ${lesson.applyId}` });
     clusters.set(lesson.candidate.clusterId, lesson);
   }
-  return { lessons: [...clusters.values()].sort(compare), diagnostics };
+  return { lessons: [...clusters.values()].sort(compare), diagnostics, candidates: rows };
 }

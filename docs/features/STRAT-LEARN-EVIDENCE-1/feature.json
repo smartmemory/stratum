@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-LEARN-EVIDENCE-1",
+  "description": "Read verified guidance, offers and decisions for one workspace",
+  "status": "COMPLETE",
+  "phase": "Standalone Tickets",
+  "created": "2026-12-20",
+  "updated": "2026-12-20",
+  "statusEvidence": "ts/tests/learn/outcomes.test.ts exercises the CLI against real engine runs, including retirement and isolation. See plan.md."
+}

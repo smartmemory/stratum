@@ -327,3 +327,43 @@ describe("lessonReviews (D6)", () => {
     expect(planReview?.detail).not.toContain("offered, not delivered");
   });
 });
+
+describe("learn evidence", () => {
+  it("follows a real failure through an offer and retirement while retaining the observed outcome", async () => {
+    const s = await setup();
+    const p = await s.offered();
+    await s.engine.stepDone(p.runId, "plan", { output: { outcome: "complete" } });
+    const { execFileSync } = await import("node:child_process");
+    vi.stubEnv("STRATUM_GUARDS_DIR", join(s.dir, "guards"));
+    const query = (root: string) => JSON.parse(execFileSync(process.execPath,
+      ["src/cli/bin.mjs", "learn", "evidence", "--json", "--root", root, "--flows", s.store],
+      { encoding: "utf8" }));
+    const first = query(s.ws);
+    expect(first.schema).toBe("stratum.lesson-evidence.v1");
+    expect(first.revisions).toMatchObject([{ revisionId: s.lesson.revisionId,
+      activeReceipt: { applyId: expect.any(String) }, origins: [{ runId: s.evidenceRun, stepId: "plan" }] }]);
+    expect(first.offers).toMatchObject([{ runId: p.runId, stepId: "plan", outcome: "held" }]);
+    expect(JSON.stringify(first)).not.toContain("targetPath");
+    const other = join(s.dir, "other");
+    await mkdir(other);
+    await appendCandidates(other, [s.lesson]);
+    expect(query(other)).toMatchObject({ revisions: [], decisions: [], offers: [], issues: ["unscoped-candidate"] });
+    await appendLifecycle(s.ws, { clusterId: s.lesson.clusterId, kind: "retire", reason: "removed", withdrawn: true });
+    await writeFile(join(s.store, "torn.json"), "{");
+    const retired = query(s.ws);
+    expect(retired.decisions).toMatchObject([{ kind: "retire", withdrawn: true, reason: "removed" }]);
+    expect(retired.revisions[0].activeReceipt).toBeNull();
+    expect(retired.offers).toEqual(first.offers);
+    expect(retired.issues).toContain("invalid-run");
+    expect(query(s.ws)).toEqual(retired);
+  }, 20000);
+
+  it("distinguishes an unreadable store and invalid decisions from a clean empty report", async () => {
+    const s = await setup();
+    const { lessonEvidence } = await import("../../src/learn/evidence.js");
+    await writeFile(join(s.ws, ".stratum", "learn", "lifecycle.jsonl"), "{");
+    const report = await lessonEvidence(join(s.dir, "missing"), s.ws);
+    expect(report.issues).toEqual(expect.arrayContaining(["invalid-decisions", "store-unavailable"]));
+    expect(report.offers).toEqual([]);
+  });
+});

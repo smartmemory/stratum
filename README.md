@@ -1093,6 +1093,8 @@ tools the TS server exposes). There is no TS installer yet.
 
 ## CLI Reference
 
+Use `stratum learn evidence --json [--root DIR] [--flows DIR]` to inspect [lesson history](docs/features/STRAT-LEARN-EVIDENCE-1/design.md) locally. This read includes decisions even with learning off. Check issues before interpreting missing outcomes. An offer alone cannot establish that anyone followed the guidance.
+
 Two bins, both run with node from the checkout:
 
 ```
