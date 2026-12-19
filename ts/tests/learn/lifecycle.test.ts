@@ -168,8 +168,12 @@ it("a timed-out git lookup returns the input path and is retried, not cached", a
   const bin = join(root, "fake-bin");
   await mkdir(bin);
   const marker = join(root, "fake-git-ran");
-  await writeFile(join(bin, "git"), `#!/bin/sh\necho ran >> ${JSON.stringify(marker)}\nexec /bin/sleep 30\n`);
+  await writeFile(join(bin, "git"), `#!/bin/sh\n[ "$1" = --ready ] && exit 0\necho ran >> ${JSON.stringify(marker)}\nexec /bin/sleep 30\n`);
   await chmod(join(bin, "git"), 0o755);
+  // A new executable can take longer to start on macOS than the entire
+  // lookup timeout. Only the timed invocation may write the marker.
+  await exec(join(bin, "git"), ["--ready"]);
+  await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
   const previous = process.env.PATH;
   try {
     process.env.PATH = previous === undefined ? bin : `${bin}:${previous}`;
