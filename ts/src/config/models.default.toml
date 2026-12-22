@@ -6,10 +6,10 @@ default = { model = "gpt-6.1-sol", effort = "high" }
 default = { model = "swe-2-high", effort = "high" }
 
 [claude]
-default = { model = "claude-sonnet-5-5" }
+default = { model = "claude-sonnet-5-6" }
 
 [models]
-claude = ["claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001", "claude-fable-5-1", "claude-sonnet-5-5"]
+claude = ["claude-opus-5-6", "claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001", "claude-fable-5-1", "claude-sonnet-5-6", "claude-sonnet-5-5"]
 
 [retired]
 # Retired upstream 2026-09-16; retained in pricing for historical usage.
@@ -33,13 +33,15 @@ fast = { model = "gpt-6-luna", effort = "medium", mode = "unavailable" }
 budget = { model = "gpt-6-luna", effort = "medium", mode = "unavailable" }
 coordinator = "unavailable"
 
+# Moved from the 5.5 models to Opus 5.6 / Sonnet 5.6 on 2026-12-22 (owner: "update stratum with the 2 new
+# models opus 5.6 and sonnet 5.6 and pricing"); the move of default and tiers is a default by s1-chat, not owner-set.
 [tiers.claude]
-critical = { model = "claude-opus-5-5", effort = "xhigh", mode = "adaptive" }
-standard = { model = "claude-opus-5-5", effort = "medium", mode = "adaptive" }
+critical = { model = "claude-opus-5-6", effort = "xhigh", mode = "adaptive" }
+standard = { model = "claude-opus-5-6", effort = "medium", mode = "adaptive" }
 # Owner 2026-10-08: never Haiku; bounded work routes to Sonnet. Medium per C12 (cheap tier does not floor reasoning).
-fast = { model = "claude-sonnet-5-5", effort = "medium", mode = "adaptive" }
+fast = { model = "claude-sonnet-5-6", effort = "medium", mode = "adaptive" }
 budget = "unavailable"
-coordinator = { model = "claude-opus-5-5", effort = "high", mode = "adaptive" }
+coordinator = { model = "claude-opus-5-6", effort = "high", mode = "adaptive" }
 
 [tiers.devin]
 critical = { model = "swe-2-max", effort = "max", mode = "unavailable" }
@@ -218,28 +220,81 @@ input = 2
 output = 10
 cache_read = 0.2
 
+# Sonnet 5.5 cached input corrected 0.2 -> 0.1 on 2026-12-22 per `devin models list` (devin 3000.10.67).
 [pricing.devin."claude-sonnet-5-5-low"]
 input = 2
 output = 10
-cache_read = 0.2
+cache_read = 0.1
 
 [pricing.devin."claude-sonnet-5-5-medium"]
 input = 2
 output = 10
-cache_read = 0.2
+cache_read = 0.1
 
 [pricing.devin."claude-sonnet-5-5-high"]
 input = 2
 output = 10
-cache_read = 0.2
+cache_read = 0.1
 
 [pricing.devin."claude-sonnet-5-5-xhigh"]
 input = 2
 output = 10
-cache_read = 0.2
+cache_read = 0.1
 
 [pricing.devin."claude-sonnet-5-5-max"]
 input = 2
 output = 10
+cache_read = 0.1
+
+# Claude Opus 5.6 and Sonnet 5.6, from `devin models list` (devin 3000.10.67, 2026-12-22):
+# Opus 5.6 $4 input / $0.2 cached / $20 output; Sonnet 5.6 $2 / $0.1 / $10. Same as Anthropic's first-party
+# rate card (claude-api skill table cached 2026-12-10). Devin lists no -fast variant for either.
+[pricing.devin."claude-opus-5-6-low"]
+input = 4
+output = 20
 cache_read = 0.2
 
+[pricing.devin."claude-opus-5-6-medium"]
+input = 4
+output = 20
+cache_read = 0.2
+
+[pricing.devin."claude-opus-5-6-high"]
+input = 4
+output = 20
+cache_read = 0.2
+
+[pricing.devin."claude-opus-5-6-xhigh"]
+input = 4
+output = 20
+cache_read = 0.2
+
+[pricing.devin."claude-opus-5-6-max"]
+input = 4
+output = 20
+cache_read = 0.2
+
+[pricing.devin."claude-sonnet-5-6-low"]
+input = 2
+output = 10
+cache_read = 0.1
+
+[pricing.devin."claude-sonnet-5-6-medium"]
+input = 2
+output = 10
+cache_read = 0.1
+
+[pricing.devin."claude-sonnet-5-6-high"]
+input = 2
+output = 10
+cache_read = 0.1
+
+[pricing.devin."claude-sonnet-5-6-xhigh"]
+input = 2
+output = 10
+cache_read = 0.1
+
+[pricing.devin."claude-sonnet-5-6-max"]
+input = 2
+output = 10
+cache_read = 0.1
