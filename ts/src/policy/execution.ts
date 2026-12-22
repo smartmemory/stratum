@@ -61,6 +61,25 @@ const FactSchema = z.object({
   issuedAttempt: z.unknown().optional(),
 }).passthrough();
 
+/** Read from open facts. A value outside these lists is refused, never passed over. */
+const ReviewActionSchema = z.object({
+  verdict: z.enum(["pass", "findings", "changes_requested"]),
+  findings: z.object({ items: z.array(z.object({ id: Id, severity: SeveritySchema }).passthrough()) }).passthrough(),
+  reviewer: z.object({ actor: Id, session: Id, model: Id.optional() }).passthrough(),
+}).passthrough();
+const ResultSchema = z.object({
+  status: z.enum(["succeeded", "failed", "refused", "unconfirmed"]),
+  code: Id,
+  evidence: EvidenceSchema,
+}).passthrough();
+
+const AuthorSchema = z.object({ actor: Id, session: Id, job: Id.optional(), model: Id.optional() });
+const ProofSchema = z.object({
+  contributors: z.record(z.record(z.array(AuthorSchema))),
+  executor: Id,
+  unproven: z.array(z.object({ code: Id, reason: z.string() })),
+}).strict();
+
 const EvaluationSchema = z.object({
   subject: ReceiptSchema.shape.subject,
   requestEvent: Id,
@@ -77,14 +96,10 @@ export type ExecutionEvaluation = z.infer<typeof EvaluationSchema>;
 type Severity = z.infer<typeof SeveritySchema>;
 type Targets = Record<string, string>;
 
-export interface Author { actor: string; session?: string; job?: string; model?: string }
+export type Author = z.infer<typeof AuthorSchema>;
 
 /** What the caller proved against live sources, and what it could not. */
-export interface ExecutionProof {
-  contributors: Record<string, Record<string, Author[]>>;
-  executor: string | null;
-  unproven: Array<{ code: string; reason: string }>;
-}
+export type ExecutionProof = z.infer<typeof ProofSchema>;
 
 export interface EvaluateInput {
   evaluation: ExecutionEvaluation;
@@ -156,7 +171,19 @@ function readBundle(value: unknown, source: z.infer<typeof PolicySourceSchema>, 
   if (bundle.workspace_id !== workspace) fail("workspace", "policy bundle is for another workspace");
   if (bundle.bundle_id !== source.bundleId) fail("bundle_mismatch", "policy source names another bundle");
   if (bundle.selector.workflow !== undefined && bundle.selector.workflow !== source.workflow) fail("workflow", "policy bundle is for another workflow");
+  // A policy source has no domain, so nothing can prove that a bundle limited to one applies.
+  if (bundle.selector.domain !== undefined) fail("domain", "policy bundle is limited to a domain this policy cannot check");
+  checkSelectors(bundle, source.rules);
   return bundle;
+}
+
+/** A selector that picks no step of this policy is a mistake. Its rule must not vanish quietly. */
+function checkSelectors(bundle: PolicyBundle, rules: ExecutionRule[]): void {
+  for (const { rule_id, bind } of bundle.rules) {
+    if (bind.kind !== "ensure") continue;
+    const selector = bind.step_selector ?? "*";
+    if (!rules.some((rule) => globMatches(selector, rule.step))) fail("selector_unknown", `bundle rule ${rule_id} selects no step of this policy: ${selector}`);
+  }
 }
 
 const RANK: Record<Severity | "none", number> = { none: 0, LOW: 1, MEDIUM: 2, HIGH: 3 };
@@ -187,7 +214,8 @@ interface Fact {
   attempt: string | null;
   action: Record<string, any>;
 }
-interface Outcome { fact: Fact; attempt: string; step: string; repository: string; status: string; code: string; sha256: string }
+/** `targets` is what its own request named, or null when that request named no commits. */
+interface Outcome { fact: Fact; attempt: string; step: string; repository: string; targets: Targets | null; status: string; code: string; sha256: string }
 interface Scene {
   rule: ExecutionRule;
   proof: ExecutionProof;
@@ -211,6 +239,7 @@ function readFacts({ subject, facts, evaluatedVersion }: ExecutionEvaluation): F
     seen.add(receipt.event);
     if (!own && !(change.op === "stop" && receipt.subject.workspace === subject.workspace)) throw new Error("fact is for other work: " + receipt.event);
     if (own && receipt.version > evaluatedVersion) throw new Error("fact is newer than the evaluated version: " + receipt.event);
+    if (change.action?.op === "record_review") checkReview(receipt, change.action);
     const attempt = issuedAttempt ?? change.attempt;
     return { event: receipt.event, actor: receipt.actor, version: receipt.version, rejected: receipt.outcome === "rejected",
       op: change.action?.op ?? change.op, step: change.step ?? "", attempt: attempt ? canonicalJson(attempt) : null, action: change.action ?? change };
@@ -218,26 +247,40 @@ function readFacts({ subject, facts, evaluatedVersion }: ExecutionEvaluation): F
   return read.sort((a, b) => a.version - b.version || (a.event < b.event ? -1 : 1));
 }
 
-/** Observed results name their repository. A claimed result inherits it from its claim. */
+function checkReview({ event, actor }: { event: string; actor: string }, action: unknown): void {
+  const { success, data, error } = ReviewActionSchema.safeParse(action);
+  if (!success) throw new Error(`review ${event} cannot be read: ${error.issues[0]?.path.join(".")} ${error.issues[0]?.message}`);
+  if (data.reviewer.actor !== actor) throw new Error("review names another reviewer than its receipt: " + event);
+}
+
+/** Observed results name their repository. A claimed result inherits it from its claim. A result
+ * that cannot be read or tied to its request is an error: dropping it could hide a failure. */
 function readOutcomes(facts: Fact[]): Outcome[] {
   const claims = new Map(facts.filter((f) => f.op === "claim_dispatch").map((f) => [f.event, f]));
-  return facts.flatMap((fact) => {
-    const { result, repository, claimEvent } = fact.action, claim = claims.get(claimEvent);
-    if (!result || !fact.attempt || (claimEvent && !claim)) return [];
-    return [{ fact, attempt: fact.attempt, step: fact.step, repository: repository ?? claim?.action.repository,
-      status: result.status, code: result.code, sha256: result.evidence.sha256 }];
+  const requests = new Map(facts.filter((f) => f.op === "request_execution").map((f) => [f.attempt, f]));
+  return facts.filter((f) => f.action.result !== undefined).map((fact) => {
+    const { claimEvent } = fact.action, claim = claims.get(claimEvent), request = requests.get(fact.attempt);
+    const { success, data, error } = ResultSchema.safeParse(fact.action.result), repository = fact.action.repository ?? claim?.action.repository;
+    if (!success) throw new Error(`result ${fact.event} cannot be read: ${error.issues[0]?.path.join(".")} ${error.issues[0]?.message}`);
+    if (claimEvent && !claim) throw new Error("result names a claim that is not among the facts: " + fact.event);
+    if (!fact.attempt || !request || !repository) throw new Error("result is not tied to a request and repository: " + fact.event);
+    return { fact, attempt: fact.attempt, step: fact.step, repository, targets: request.action.targets ?? null,
+      status: data.status, code: data.code, sha256: data.evidence.sha256 };
   });
 }
 
 function buildScene(input: EvaluateInput, evaluation: ExecutionEvaluation, bundle: PolicyBundle): Scene {
-  const facts = readFacts(evaluation), { rule } = evaluation, { proof } = input;
+  const facts = readFacts(evaluation), { rule } = evaluation, proof = ProofSchema.parse(input.proof);
   const request = facts.find((f) => f.event === evaluation.requestEvent && f.op === "request_execution" && f.attempt);
   if (!request || request.step !== rule.step || request.action.class !== rule.class) throw new Error("the request is not among the facts of its rule");
   return { rule, proof, bundle, ruleVerdicts: input.ruleVerdicts, request, facts, targets: request.action.targets ?? null,
     authors: Object.values(proof.contributors).flatMap((commits) => Object.values(commits).flat()), outcomes: readOutcomes(facts) };
 }
 
-const wroteIt = ({ authors, proof }: Scene, actor: string): boolean => actor === proof.executor || authors.some((a) => a.actor === actor);
+/** The executor, and anyone who shares a name or a session with an author, wrote the change. Only a
+ * review fact carries its session. The caller checks the session of every other decision maker. */
+const wroteIt = ({ authors, proof }: Scene, actor: string, session?: string): boolean =>
+  actor === proof.executor || authors.some((a) => a.actor === actor || a.session === session);
 const inAttempt = (scene: Scene, op: string): Fact[] => scene.facts.filter((f) => f.op === op && f.attempt === scene.request.attempt);
 
 // ---------------------------------------------------------------- 4. exceptions
@@ -281,7 +324,7 @@ function covers(scene: Scene, review: Fact): boolean {
 /** A model the record does not name proves no difference, so it does not count as independent. */
 function independent(scene: Scene, review: Fact): boolean {
   const { reviewerConstraints } = scene.rule.reviewPolicy, model = review.action.reviewer.model as string | undefined;
-  if (reviewerConstraints.includes("non_author") && wroteIt(scene, review.actor)) return false;
+  if (reviewerConstraints.includes("non_author") && wroteIt(scene, review.actor, review.action.reviewer.session)) return false;
   return !reviewerConstraints.includes("different_model") || Boolean(model && scene.authors.every((a) => a.model && a.model !== model));
 }
 
@@ -329,29 +372,52 @@ function stopGate({ facts, outcomes }: Scene): Finding | null {
 /** Steps whose recorded failure is itself proof that a mandatory check failed. */
 const CHECK_STEPS = ["build", "test"];
 
-/** Failures on these exact targets that still count: not cleared by name, and not followed by a
- * success of the same step and repository. A sticky refusal ends only with its own clearance. */
+/** The result was recorded on a commit this request asks for, or on the very same set. */
+function onSameCommits({ targets }: Scene, o: Outcome): boolean {
+  const commit = o.targets?.[o.repository];
+  return same(o.targets, targets) || (commit !== undefined && commit === targets?.[o.repository]);
+}
+
+/** One side names no commit, so nobody can say that the result is about something else. It counts,
+ * except that a build or test may run again on new commits. A refusal still needs its clearance. */
+function unbound(scene: Scene, o: Outcome): boolean {
+  const { targets, rule } = scene, named = o.targets?.[o.repository] !== undefined;
+  if (onSameCommits(scene, o) || (named && targets)) return false;
+  return !CHECK_STEPS.includes(rule.step) || (!named && (o.status === "refused" || rule.sticky.includes(o.code)));
+}
+
+/** Only the same run passing, or a pass on exactly what is asked for, retires a failure. A pass on
+ * other commits does not. Nor does one that names none, except for a build, which makes the commit. */
+function passedSince({ outcomes, targets }: Scene, o: Outcome): boolean {
+  const sameRun = (later: Outcome) => same(later.targets, o.targets) && Boolean(o.targets || !targets || o.step === "build");
+  return outcomes.some((later) => later.status === "succeeded" && later.step === o.step && later.repository === o.repository &&
+    later.fact.version > o.fact.version && (sameRun(later) || (targets !== null && same(later.targets, targets))));
+}
+
+/** Failures of this step or a mandatory check that still count: neither cleared by name nor passed
+ * since. A sticky refusal ends only with its own clearance. */
 function standing(scene: Scene): Outcome[] {
-  const { outcomes, rule, targets, facts } = scene;
-  const wanted = new Set(facts.filter((f) => f.op === "request_execution" && same(f.action.targets, targets)).map((f) => f.attempt));
-  const mine = outcomes.filter((o) => wanted.has(o.attempt) && (o.step === rule.step || CHECK_STEPS.includes(o.step)));
+  const { outcomes, rule, facts } = scene;
   const cleared = new Set(facts.filter((f) => f.op === "clear_refusal" && !f.rejected).map((f) => f.action.refusalEvent));
-  const passedSince = (o: Outcome) => mine.some((later) => later.status === "succeeded" && later.step === o.step &&
-    later.repository === o.repository && later.fact.version > o.fact.version);
-  return mine.filter((o) => ["failed", "refused"].includes(o.status) && !cleared.has(o.fact.event) && (rule.sticky.includes(o.code) || !passedSince(o)));
+  return outcomes.filter((o) => (o.step === rule.step || CHECK_STEPS.includes(o.step)) && ["failed", "refused"].includes(o.status) &&
+    !cleared.has(o.fact.event) && (rule.sticky.includes(o.code) || !passedSince(scene, o)));
 }
 
 const isTransient = ({ rule }: Scene, o: Outcome): boolean => o.step === rule.step && rule.retryable.includes(o.code);
 
+/** Failed checks and refusals follow their commit, so another set of repositories does not lose them. */
 function failureGate(scene: Scene): Finding | null {
-  const { rule } = scene, open = standing(scene).filter((o) => !isTransient(scene, o)), cite = (list: Outcome[]) => list.map((o) => o.fact.event);
+  const { rule } = scene, cite = (list: Outcome[]) => list.map((o) => o.fact.event);
+  const open = standing(scene).filter((o) => !isTransient(scene, o) && (onSameCommits(scene, o) || unbound(scene, o)));
   const known = (o: Outcome) => rule.sticky.includes(o.code) || rule.retryable.includes(o.code);
-  const failed = open.filter((o) => o.status === "failed" && CHECK_STEPS.includes(o.step) && !known(o));
+  const checks = open.filter((o) => o.status === "failed" && CHECK_STEPS.includes(o.step) && !known(o));
+  const failed = checks.filter((o) => onSameCommits(scene, o));
   if (failed.length) return { verdict: "refuse", reasonCode: "mandatory_check_failed", reason: "A mandatory check failed on these commits", cites: cite(failed) };
   const bundled = bundleGate(scene);
   if (bundled) return bundled;
   const sticky = open.filter((o) => rule.sticky.includes(o.code));
   if (sticky.length) return hold("sticky_refusal", "A refusal needs its own clearance", cite(sticky));
+  if (checks.length) return hold("check_unbound", "A failed check cannot be tied to commits: name them and pass the check on exactly these", cite(checks));
   return open.length ? hold("unknown_outcome", "An earlier result has a code this policy cannot resolve", cite(open)) : null;
 }
 
@@ -363,8 +429,9 @@ function bundleGate({ bundle, rule, ruleVerdicts }: Scene): Finding | null {
   return said.some((verdicts) => !verdicts.length) ? hold("rule_unproven", "A policy rule for this step has no proved verdict") : null;
 }
 
+/** Retries are counted for one exact target set. */
 function retryGate(scene: Scene): Finding | null {
-  const open = standing(scene).filter((o) => isTransient(scene, o) && !urgentLifts(scene, o));
+  const open = standing(scene).filter((o) => isTransient(scene, o) && same(o.targets, scene.targets) && !urgentLifts(scene, o));
   const attempts = new Set(open.map((o) => o.attempt)), cites = open.map((o) => o.fact.event);
   if (attempts.size > scene.rule.retryLimit) return hold("retry_limit", "No retries are left for this work, step and commits", cites);
   if (!attempts.has(scene.request.attempt!)) return null;

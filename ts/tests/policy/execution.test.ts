@@ -14,6 +14,7 @@ import type { PolicyBundle, Rule, RuleVerdict } from "../../src/policy/types.js"
 const A = "a".repeat(40), B = "b".repeat(40), C = "c".repeat(40);
 const subject = { workspace: "ws", project: "app", work: "ship-1" };
 const proof = (char: string) => ({ locator: "proof-" + char, sha256: char.repeat(64) });
+const proof3 = proof("3");
 const TARGETS = { client: A, corelib: B };
 const TREES = { client: "d".repeat(40), corelib: "e".repeat(40) };
 const attemptOf = (name: string) => ({ assignment: "A-1", revision: 1, attempt: name });
@@ -104,6 +105,14 @@ describe("resolveExecutionRule", () => {
     expect(code({ ...good, bundle: null })).toBe("bundle_invalid");
     expect(code(selection([RULE], bundleOf(), { bundleId: "f".repeat(64) }))).toBe("bundle_mismatch");
     expect(code(selection([RULE], bundleOf([], { selector: { workflow: "other", status: ["active"] } })))).toBe("workflow");
+    expect(code(selection([RULE], bundleOf([], { selector: { domain: "other", status: ["active"] } })))).toBe("domain");
+  });
+  it("refuses a bundle rule whose selector picks no step of this policy", () => {
+    const source = { record_id: "d", memory_type: "decision", version: 1, content_hash: "a".repeat(64), chain_hash: "b".repeat(64), workspace_id: "ws" };
+    const selecting = (step_selector?: string) => bundleOf([{ rule_id: "d#0", source, bind: { kind: "ensure", ...(step_selector ? { step_selector } : {}) }, predicate: { expr: "true" }, on_fail: "refuse" }]);
+    expect(code(selection([RULE], selecting("Merge")))).toBe("selector_unknown");
+    for (const known of [undefined, "*", "mer*"]) expect(code(selection([RULE], selecting(known)))).toBe("resolved");
+    expect(code(selection([RULE, withRule({ step: "deploy" })], selecting("deploy")))).toBe("resolved");
   });
 });
 
@@ -128,6 +137,20 @@ describe("evaluateExecution inputs", () => {
     expect(go({ facts: [...h.facts, h.facts[0]] })).toThrow(/twice/i);
     const foreign = structuredClone(h.facts); foreign[1]!.receipt.subject.work = "ship-2";
     expect(go({ facts: foreign })).toThrow(/other work/i);
+  });
+  it("refuses values it does not know instead of passing over them", () => {
+    const odd = reviewed(); odd.outcome("o", "one", "exploded", "conflict");
+    expect(() => run(odd)).toThrow(/exploded/);
+    const reject = history(); reject.request("one"); reject.review("rev", { verdict: "reject" });
+    expect(() => run(reject)).toThrow(/reject/);
+    const proof = { contributors: CONTRIBUTORS, unproven: [] };
+    expect(() => run(reviewed(), { proof: proof as unknown as EvaluateInput["proof"] })).toThrow(/executor/);
+    const nameless = { client: { [A]: [{ actor: "worker" }] }, corelib: CONTRIBUTORS.corelib };
+    expect(() => run(reviewed(), { proof: { contributors: nameless, executor: "worker", unproven: [] } as unknown as EvaluateInput["proof"] })).toThrow(/session/);
+    const borrowed = history(); borrowed.request("one"); borrowed.review("rev", { reviewer: { actor: "other", session: "s", source: proof3 } });
+    expect(() => run(borrowed)).toThrow(/reviewer/);
+    const lost = reviewed(); lost.act("done", "worker", { op: "report_outcome", claimEvent: "gone", result: { status: "failed", code: "x", reason: "r", evidence: proof3 } });
+    expect(() => run(lost)).toThrow(/claim/);
   });
   it("holds on anything the caller could not prove", () => {
     expect(verdict(reviewed(), { proof: { contributors: CONTRIBUTORS, executor: "worker", unproven: [{ code: "base_moved", reason: "moved" }] } })).toBe("hold:base_moved");
@@ -182,6 +205,10 @@ describe("reviews", () => {
   it("enforces an independent reviewer and a different model", () => {
     const own = history(); own.request("one"); own.review("rev", {}, { actor: "worker" });
     expect(verdict(own)).toBe("hold:review_not_independent");
+    // Review round 1, M1: another name on an author's session is still an author.
+    const shared = structuredClone(CONTRIBUTORS) as Record<string, Record<string, Array<{ actor: string; session: string; model: string }>>>;
+    shared.corelib![B]!.push({ actor: "someone-else", session: "s", model: "model-x" });
+    expect(verdict(reviewed(), { proof: { contributors: shared, executor: "worker", unproven: [] } })).toBe("hold:review_not_independent");
     const rule = withReview({ reviewerConstraints: ["non_author", "different_model"] });
     const model = (name: string) => { const h = history(); h.request("one"); h.review("rev", {}, { model: name }); return verdict(h, { rule }); };
     expect(model("model-r")).toBe("allow:requirements_met");
@@ -211,6 +238,67 @@ describe("failures and retries", () => {
   it("ignores a failure on other commits", () => {
     const h = reviewed(); h.request("old", "test", { client: A, corelib: C }); h.outcome("t1", "old", "failed", "assertion", { step: "test" });
     expect(verdict(h)).toBe("allow:requirements_met");
+  });
+  // Review round 1, M2: what is recorded against a commit follows that commit into any target set.
+  const only = { corelib: B };
+  const merging = (targets: Record<string, string>) => { const h = history(); h.request("one", "merge", targets);
+    h.review("rev", { reviewed: targets, trees: Object.fromEntries(Object.keys(targets).map((r) => [r, (TREES as Record<string, string>)[r]])) }); return h; };
+  const ran = (h: History, name: string, status: string, targets?: Record<string, string>, { step = "test", code = "assertion", repository = "corelib" } = {}) => {
+    h.request(name, step, targets ?? {}); if (!targets) delete (h.facts.at(-1)!.entry as Record<string, any>).change.action.targets;
+    h.outcome(name + "-o", name, status, code, { step, repository }); };
+  it("keeps a failed check on its commit whatever set the merge names", () => {
+    for (const [failedOn, asked] of [[TARGETS, TARGETS], [only, TARGETS], [TARGETS, only]] as const) {
+      const h = merging(asked); ran(h, "t", "failed", failedOn);
+      expect(run(h)).toMatchObject({ verdict: "refuse", reasonCode: "mandatory_check_failed", evidenceEvents: expect.arrayContaining(["t-o"]) });
+    }
+    const other = merging(only); ran(other, "t", "failed", TARGETS, { repository: "client" });
+    expect(verdict(other)).toBe("allow:requirements_met");
+  });
+  it("keeps a sticky refusal and an unknown code on their commit, and lets a named clearance lift the refusal", () => {
+    const h = merging(only); ran(h, "m", "refused", TARGETS, { step: "merge", code: "owner-word" });
+    expect(verdict(h)).toBe("hold:sticky_refusal");
+    h.act("clear", "lead", { op: "clear_refusal", refusalEvent: "m-o", reason: "resolved" });
+    expect(verdict(h)).toBe("allow:requirements_met");
+    const odd = merging(only); ran(odd, "m", "failed", TARGETS, { step: "merge", code: "mystery" });
+    expect(verdict(odd)).toBe("hold:unknown_outcome");
+  });
+  it("counts retries per target set", () => {
+    const h = merging(only); for (const name of ["m1", "m2"]) ran(h, name, "failed", TARGETS, { step: "merge", code: "conflict" });
+    expect(verdict(h)).toBe("allow:requirements_met");
+  });
+  it("retires a failed check only by the same run or a pass on exactly what is asked for", () => {
+    const narrow = merging(TARGETS); ran(narrow, "t", "failed", TARGETS); ran(narrow, "t2", "succeeded", only);
+    expect(verdict(narrow)).toBe("refuse:mandatory_check_failed");
+    ran(narrow, "t3", "succeeded", TARGETS);
+    expect(verdict(narrow)).toBe("allow:requirements_met");
+    const wider = merging(TARGETS); ran(wider, "t", "failed", only); ran(wider, "t2", "succeeded", TARGETS);
+    expect(verdict(wider)).toBe("allow:requirements_met");
+  });
+  it("holds on a failed check that names no commit until it passes on these commits", () => {
+    const h = merging(TARGETS); ran(h, "t", "failed");
+    expect(run(h)).toMatchObject({ verdict: "hold", reasonCode: "check_unbound", evidenceEvents: expect.arrayContaining(["t-o"]) });
+    ran(h, "t2", "succeeded");
+    expect(verdict(h)).toBe("hold:check_unbound");
+    ran(h, "t3", "succeeded", only);
+    expect(verdict(h)).toBe("hold:check_unbound");
+    ran(h, "t4", "succeeded", TARGETS);
+    expect(verdict(h)).toBe("allow:requirements_met");
+    // A build makes the commit, so it cannot name one beforehand.
+    const built = merging(TARGETS); ran(built, "b", "failed", undefined, { step: "build" });
+    expect(verdict(built)).toBe("hold:check_unbound");
+    ran(built, "b2", "succeeded", undefined, { step: "build" });
+    expect(verdict(built)).toBe("allow:requirements_met");
+  });
+  it("lets a check run again on new commits, and never lets another step escape by naming none", () => {
+    const rule = (step: string) => withRule({ step, reviewPolicy: { ...RULE.reviewPolicy, timing: "none", reviewerConstraints: [] } });
+    const next = (step: string, failedOn?: Record<string, string>, asked?: Record<string, string>, extra = {}) => { const h = history();
+      ran(h, "old", extra && "status" in extra ? "refused" : "failed", failedOn, extra); h.request("one", step, asked ?? {});
+      if (!asked) delete (h.facts.at(-1)!.entry as Record<string, any>).change.action.targets; return verdict(h, { rule: rule(step) }); };
+    expect(next("test", undefined, TARGETS)).toBe("allow:requirements_met");
+    expect(next("build", TARGETS)).toBe("allow:requirements_met");
+    expect(next("deploy", TARGETS)).toBe("hold:check_unbound");
+    expect(next("deploy", undefined, TARGETS)).toBe("hold:check_unbound");
+    expect(next("test", undefined, TARGETS, { status: "refused", code: "owner-word" })).toBe("hold:sticky_refusal");
   });
   it("holds a sticky or unknown code, and a clearance lifts only the refusal it names", () => {
     const h = reviewed(); h.outcome("one-r", "one", "refused", "owner-word");
