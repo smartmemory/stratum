@@ -196,7 +196,7 @@ function setAndGet(map: Map<string, string[]>, key: string): string[] {
   return value;
 }
 
-function globMatches(pattern: string, value: string): boolean {
+export function globMatches(pattern: string, value: string): boolean {
   let source = "^";
   for (const character of pattern) {
     if (character === "*") source += ".*";
