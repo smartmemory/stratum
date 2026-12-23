@@ -142,7 +142,7 @@ function parseIssues(reason: string): ZodIssue[] {
   try {
     // failAttempt appends this retry disposition to otherwise structured issues.
     // It changes scheduling, not the violated contract or its cluster identity.
-    const parsed: unknown = JSON.parse(reason.replace(/ \(no retry: identical evidence\)$/, ""));
+    const parsed: unknown = JSON.parse(reason.replace(/ \((?:no retry: identical evidence|contract failure, not retried)\)$/, ""));
     if (Array.isArray(parsed)) return parsed as ZodIssue[];
     if (typeof parsed === "object" && parsed !== null) return [parsed as ZodIssue];
   } catch {
