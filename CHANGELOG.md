@@ -10,6 +10,8 @@
 
 - Model catalog: adds `claude-opus-5-6` and `claude-sonnet-5-6`. The Claude default and fast tier move to Sonnet 5.6; critical, standard and coordinator move to Opus 5.6 (the 5.5 ids stay accepted). Devin price rows added for both families (Opus 5.6 $4 input / $0.2 cached / $20 output, Sonnet 5.6 $2 / $0.1 / $10, from `devin models list`, devin 3000.10.67) and the Sonnet 5.5 cached-input rate is corrected from 0.2 to 0.1.
 
+- Tests: three files catch up with 0.7.4 (COMP-WORK-CONTROL-1-SHIP-1X). A broken contract in a fan-out item is one attempt and not recovered; recovery and the budget stop are now tested with a failed check, which is still retried. The background Claude test copies `connectors/process_group` too.
+
 - Test workspace lookup timeout and retry independently of first-launch executable overhead on macOS.
 
 - [STRAT-LEARN-EVIDENCE-1](docs/features/STRAT-LEARN-EVIDENCE-1/design.md) adds a read-only JSON history of scoped revisions, active receipts, observed outcomes and review decisions.

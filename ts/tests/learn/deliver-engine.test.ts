@@ -173,9 +173,12 @@ describe("DELIVER-1 D3/D4 engine delivery", () => {
     const s = subject(store, () => ({ outcome: "complete" }));
     const body = spec("consumer", { attempts: 2 });
     Object.assign(body.flows.main, { budget: { dispatches: 1 } });
+    // A failed check still asks for the retry the budget refuses; a broken contract would not.
+    const step = body.flows.main.steps[0]!;
+    if ("fanout" in step) Object.assign(step.fanout.steps[0]!, { ensure: [{ expr: "result.outcome == 'complete'" }] });
     const issued = await issue(s, "consumer", root, body);
     expect(pinnedState(await persisted(s, issued.runId), "consumer").lessons).toHaveLength(1);
-    await s.engine.stepDone(issued.runId, "fan/0", { output: { outcome: "done" } }, issued.dispatchToken);
+    await s.engine.stepDone(issued.runId, "fan/0", { output: { outcome: "failed" } }, issued.dispatchToken);
     const run = await persisted(s, issued.runId);
     expect(run.status).toBe("budget_exhausted");
     expect(pinnedState(run, "consumer")).toMatchObject({ status: "failed" });

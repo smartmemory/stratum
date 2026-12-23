@@ -17,7 +17,7 @@ describe("harvest engine-produced fanout failures", () => {
           const call = (calls.get(prompt) ?? 0) + 1;
           calls.set(prompt, call);
           const valid = prompt === "first b" || (prompt !== "second b" && call > 1);
-          return { output: { value: valid ? "ok" : 42 } };
+          return { output: { value: valid ? "ok" : "bad" } };
         },
       });
       const planned = await engine.plan({ version: 1, contracts: { Result: { value: "string" } },
@@ -25,7 +25,9 @@ describe("harvest engine-produced fanout failures", () => {
           output: { from: "${fan.output[1]}", contract: "Result" },
           steps: [{ id: "fan", attempts: 2, fanout: {
             over: "${input.items}", concurrency: 1, isolation: "none", require, merge: "sequential",
-            steps: [{ do: "first ${item}", out: "Result" }, { do: "second ${item}", out: "Result" }],
+            // Only a failed check is retried; a broken contract ends the item (03d7674, next test).
+            steps: ["first", "second"].map((stage) =>
+              ({ do: `${stage} \${item}`, out: "Result", ensure: [{ expr: "result.value == 'ok'" }] })),
           } }],
         } },
       }, { items: ["b", "a"] });
@@ -50,12 +52,35 @@ describe("harvest engine-produced fanout failures", () => {
       ]);
       for (const record of result.records) {
         expect(record.runId).toBe(planned.runId);
-        expect(record.shape).toBe("schema");
-        expect(record.reason).toContain("invalid_type");
+        expect(record.shape).toBe("ensure");
+        expect(record.reason).toContain("result.value == 'ok'");
       }
       const cluster = classify(result.records).find((entry) => entry.groupingKey === "step-agnostic")!;
       expect(cluster.recurrence).toEqual({ records: 4, distinctRuns: 1, distinctPairs: 1 });
       expect(cluster.evidence).toHaveLength(4);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("harvests a broken contract once, unrecovered, although attempts remain", async () => {
+    const root = await mkdtemp(join(tmpdir(), "stratum-harvest-fanout-"));
+    try {
+      const engine = new StratumEngine({ stateRoot: root, evaluator: createEvaluator(),
+        connector: async () => ({ output: { value: 42 } }) });
+      const planned = await engine.plan({ version: 1, contracts: { Result: { value: "string" } },
+        flows: { entry: "main", main: { input: { items: "string[]" },
+          output: { from: "${fan.output[0]}", contract: "Result" },
+          steps: [{ id: "fan", attempts: 2, fanout: {
+            over: "${input.items}", concurrency: 1, isolation: "none", require: "all", merge: "sequential",
+            steps: [{ do: "first ${item}", out: "Result" }],
+          } }],
+        } },
+      }, { items: ["a"] });
+      await expect.poll(async () => (await engine.audit(planned.runId)).status).toBe("failed");
+      const { records } = await harvest(root);
+      expect(records).toMatchObject([{ stepId: "fan", itemIndex: 0, stage: 0, recovered: false, shape: "schema",
+        reason: expect.stringContaining("invalid_type") }]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
