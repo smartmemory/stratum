@@ -28,6 +28,13 @@ function noFetch() {
   return spy;
 }
 
+it("the toolbar's buttons go to a second line on a narrow screen instead of being cut off", () => {
+  noFetch();
+  render(<FlowBuilder initialSpec={GATE_SPEC} />);
+  // jsdom measures nothing: the class is what makes them wrap, the picture at 390 wide is in the unit folder.
+  expect(screen.getByRole("button", { name: /Export/ }).parentElement!.className).toContain("flex-wrap");
+});
+
 it("renders a real spec with every edge kind and no fetch; validate/plan are disabled without a host client", () => {
   const fetchSpy = noFetch();
   const { container } = render(<FlowBuilder initialSpec={GATE_SPEC} />);

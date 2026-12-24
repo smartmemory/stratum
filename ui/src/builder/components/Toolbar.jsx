@@ -40,7 +40,7 @@ export default function Toolbar({ doc, stepCount, validation, busy, canValidate,
           {validation.status === 'valid' ? 'valid' : validation.status === 'invalid' ? `${errorCount} error${errorCount > 1 ? 's' : ''}` : 'unvalidated'}
         </span>
       )}
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
         <Button size="sm" variant="ghost" className="h-7 px-2 text-[12px]" onClick={onNew}>
           New
         </Button>
