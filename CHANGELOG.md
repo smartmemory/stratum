@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- Two runs of one workflow can be compared step by step; the first difference is marked.
+- The log of a run names who called, their session and the delivery an answer belongs to. Runs from before show "unknown".
+
 - The step drawer lists the documents a step names. Inside Compose they open in its reader.
 
 - Added: `stratum query runners <file> [flow]` and the run view's "Ran on" section, planned next to used. The MCP surface is 28 (`telemetry.runner`).
