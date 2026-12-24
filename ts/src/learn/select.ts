@@ -131,6 +131,7 @@ export async function lessonSelection(root: string) {
   const rows = await candidates(root, report);
   const lifecycles = new Map<string, LessonLifecycle | string>();
   const revisions = new Map<string, ActiveLesson>();
+  const applied: { revisionId: string; at: string; reverted: boolean }[] = [];
   for (const entry of entries) {
     const fail = (reason: SelectionDiagnostic["reason"], detail?: string): void => {
       report({ reason, ...ids(entry), ...(detail === undefined ? {} : { detail }) });
@@ -143,6 +144,7 @@ export async function lessonSelection(root: string) {
       fail("receipt-unreadable", message(error));
       continue;
     }
+    if (receipt.kind === "committed") applied.push({ revisionId: entry.revisionId, at: entry.at, reverted: receipt.state === "reverted" });
     if (receipt.kind !== "committed" || receipt.state !== "applied") {
       fail(receipt.kind === "unreadable" ? "receipt-unreadable" : "receipt-not-applied");
       continue;
@@ -191,5 +193,6 @@ export async function lessonSelection(root: string) {
       detail: `superseded by apply ${lesson.applyId}` });
     clusters.set(lesson.candidate.clusterId, lesson);
   }
-  return { lessons: [...clusters.values()].sort(compare), diagnostics, candidates: rows };
+  return { lessons: [...clusters.values()].sort(compare), diagnostics, candidates: rows,
+    applied: applied.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) };
 }

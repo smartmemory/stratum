@@ -41,7 +41,7 @@ function proposalsOf(rows: readonly LifecycleRow[], today: string) {
 export async function lessonEvidence(store: string, workspace: string, now = new Date()) {
   const root = await canonicalWorkspace(workspace);
   const { inline, deliver } = resolveLearnConfig({ projectRoot: root });
-  const { candidates, lessons, diagnostics } = await lessonSelection(root);
+  const { candidates, lessons, diagnostics, applied } = await lessonSelection(root);
   const active = new Map(lessons.map((lesson) => [lesson.candidate.revisionId, lesson]));
   const issues: string[] = diagnostics.map(({ reason }) => reason);
   const revisions = [];
@@ -62,6 +62,8 @@ export async function lessonEvidence(store: string, workspace: string, now = new
       revisionId, clusterId: row.clusterId, number, flow: row.scope.flowName, claim: row.claim,
       guidance: typeof row.rendered.guidance === "string" ? row.rendered.guidance : null,
       activeReceipt: selected ? { applyId: selected.applyId, at: selected.appliedAt } : null,
+      // Every time this text was put into the guidance, also after a revert or a withdrawal. When a revert happened is not stored.
+      applied: applied.filter((entry) => entry.revisionId === revisionId).map(({ at, reverted }) => ({ at, reverted })),
       steps: row.scope.stepIds, otherSteps: row.groupingKey === "step-agnostic",
       recurrence: { records: row.recurrence.records, distinctRuns: row.recurrence.distinctRuns },
       origins: row.evidence.map(({ runId, stepId, at }) => ({ runId, stepId, at })),
