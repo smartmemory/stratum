@@ -86,3 +86,6 @@ export function Expandable({ value, max = 140 }: { value: unknown; max?: number 
     </>
   );
 }
+
+/** A run's project for a person; an old run recorded none and none is guessed. */
+export const projectText = (project?: { name: string }) => project?.name ?? "project not recorded";

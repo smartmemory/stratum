@@ -4,7 +4,7 @@ import { useHost, useLoad } from "../context";
 import { runTone } from "../model/status";
 import { money, relativeTime, staleAge } from "../model/timing";
 import { CopyText, EntityLink } from "../nav";
-import { Empty, ErrorLine, LiveToggle, Spinner, StatusPill } from "./bits";
+import { Empty, ErrorLine, LiveToggle, projectText, Spinner, StatusPill } from "./bits";
 
 export interface RunsListProps {
   /** Navigation is the host's: called with the run id when a row is opened, and with the current step too when that step is clicked. */
@@ -174,6 +174,7 @@ export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, on
                       <EntityLink target={{ kind: "run", id: run.id, stepId: run.currentStepId }} onOpen={() => onOpenRun(run.id, run.currentStepId!)} title={`open the run at ${run.currentStepId}`}>{run.currentStepId}</EntityLink>
                     </>
                   )}
+                  {!run.projectShown && run.displayStatus !== "unreadable" && <> · {projectText(run.project)}</>}
                   {" · "}
                   <CopyText value={run.id}>{run.id.slice(0, 8)}</CopyText>
                 </span>

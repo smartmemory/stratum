@@ -80,6 +80,10 @@ export interface RunSummary {
   /** Steps waiting on a gate right now. */
   waitingGates: number;
   project?: ProjectRef;
+  /** True when the host already shows the project in its own words (in `flowName`): the screens then leave it out. */
+  projectShown?: boolean;
+  /** The version of the workflow this run ran, as the engine stored it (`revisionDigest`). Absent on a run that recorded none. */
+  workflowVersion?: string;
 }
 
 /**

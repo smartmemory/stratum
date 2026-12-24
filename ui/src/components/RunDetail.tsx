@@ -5,7 +5,7 @@ import { eventColor } from "../model/status";
 import { clockTime, money, relativeTime } from "../model/timing";
 import { DagView } from "./DagView";
 import { CopyText, EntityLink } from "../nav";
-import { Empty, ErrorLine, Expandable, LiveToggle, Spinner, StatusPill, StepLink } from "./bits";
+import { Empty, ErrorLine, Expandable, LiveToggle, projectText, Spinner, StatusPill, StepLink } from "./bits";
 import { StepDrawer } from "./StepDrawer";
 
 export interface RunDetailProps {
@@ -99,6 +99,10 @@ export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeatur
           <EntityLink className="sui-link sui-chip" target={{ kind: "feature", code: run.featureCode }} onOpen={onOpenFeature ? () => onOpenFeature(run.featureCode!) : undefined} title={`feature ${run.featureCode}`}>{run.featureCode}</EntityLink>
         )}
         <StatusPill status={run.displayStatus} />
+        <span className="sui-mono sui-muted" data-testid="run-about">
+          {!run.projectShown && <>project {run.project ? run.project.name : "not recorded"} · </>}
+          workflow version {run.workflowVersion ? <CopyText value={run.workflowVersion}>{run.workflowVersion.slice(0, 10)}</CopyText> : "unknown"}
+        </span>
         <span className="sui-push sui-mono sui-muted">
           started {relativeTime(run.startedAt)} · spent {money(run.spent)} · {run.completedSteps}/{run.stepCount} steps
           {run.maxRounds !== null ? ` · round ${run.round}/${run.maxRounds}` : ""}

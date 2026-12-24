@@ -11,6 +11,13 @@ import { detail, displayStatus, gateResolution, pendingGate, summarize } from ".
 import { persistedRun } from "./fixtures";
 
 describe("projection (server/project.mjs)", () => {
+  it("answers with the workflow version the engine stored with the run, and says nothing for a run without one", () => {
+    const version = "ab".repeat(32);
+    expect(summarize(persistedRun({ revisionDigest: version })).workflowVersion).toBe(version);
+    expect(detail(persistedRun({ revisionDigest: version })).workflowVersion).toBe(version);
+    for (const old of [undefined, null, "", 7]) expect(summarize(persistedRun({ revisionDigest: old }))).not.toHaveProperty("workflowVersion");
+  });
+
   it("summarizes and details a persisted run, dropping engine tokens and receipts", () => {
     const run = persistedRun();
     expect(summarize(run)).toMatchObject({

@@ -215,6 +215,14 @@ export function unreadableRow(id) {
   };
 }
 
+/**
+ * The version of the workflow a run ran, as the engine stored it when it planned the run (`revisionDigest`). An old run
+ * without one gets no field: it is never worked out afterwards.
+ */
+function workflowVersionOf(run) {
+  return typeof run.revisionDigest === "string" && run.revisionDigest ? { workflowVersion: run.revisionDigest } : {};
+}
+
 export function summarize(run, now = Date.now()) {
   const flow = flowOf(run);
   const events = Array.isArray(run.events) ? run.events : [];
@@ -242,6 +250,7 @@ export function summarize(run, now = Date.now()) {
     stale,
     spent: spentWithCost(run.flowSpent, runCost(run)),
     waitingGates: countWaitingGates(run),
+    ...workflowVersionOf(run),
     ...projectOf(run),
   };
 }

@@ -12,6 +12,19 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); expect(fetchSpy).not.toHaveB
 const mount = (client: DataClient, ui: React.ReactNode) => render(<DataClientProvider client={client}>{ui}</DataClientProvider>);
 
 describe("RunsList", () => {
+  it("names each run's project, unless the host already shows it", async () => {
+    const { client } = fakeClient({ async listRuns() {
+      const row = { ...fakeDetail, project: { name: "paper-lane" } };
+      return [row, { ...row, id: "run-shown", projectShown: true }, { ...row, id: "run-old", project: undefined }];
+    } });
+    const { container } = mount(client, <RunsList onOpenRun={vi.fn()} />);
+    await waitFor(() => expect(container.querySelectorAll("[data-run-id]")).toHaveLength(3));
+    const text = (id: string) => container.querySelector(`[data-run-id="${id}"] .sui-runs-sub`)!.textContent;
+    expect(text("run-aaaa1111")).toContain("paper-lane");
+    expect(text("run-shown")).not.toContain("paper-lane");
+    expect(text("run-old")).toContain("project not recorded");
+  });
+
   it("renders rows from listRuns, filters, and opens a run through the callback", async () => {
     const { client, calls } = fakeClient();
     const onOpenRun = vi.fn();
@@ -111,6 +124,25 @@ describe("RunDetail", () => {
     const { client } = fakeClient();
     mount(client, <RunDetail runId="nope" />);
     await screen.findByText(/No run with id nope/);
+  });
+
+  it("shows the run's project and the version of the workflow it ran", async () => {
+    const version = "0123456789abcdef".repeat(4);
+    const { client } = fakeClient({ async getRun() { return { ...fakeDetail, project: { name: "paper-lane" }, workflowVersion: version }; } });
+    mount(client, <RunDetail runId={fakeDetail.id} />);
+    const about = await screen.findByTestId("run-about");
+    expect(about.textContent).toBe("project paper-lane · workflow version 0123456789");
+    expect(about.querySelector(`[title*="${version}"]`)).toBeTruthy();
+  });
+
+  it("says unknown for an old run that recorded neither, and leaves the project out when the host already shows it", async () => {
+    const { client } = fakeClient();
+    mount(client, <RunDetail runId={fakeDetail.id} />);
+    expect((await screen.findByTestId("run-about")).textContent).toBe("project not recorded · workflow version unknown");
+    cleanup();
+    const hosted = fakeClient({ async getRun() { return { ...fakeDetail, project: { name: "paper-lane" }, projectShown: true }; } });
+    mount(hosted.client, <RunDetail runId={fakeDetail.id} />);
+    expect((await screen.findByTestId("run-about")).textContent).toBe("workflow version unknown");
   });
 });
 
