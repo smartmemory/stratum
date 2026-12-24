@@ -187,6 +187,17 @@ describe("GatesInbox links", () => {
     expect(cb.onOpenRuns).toHaveBeenCalled();
   });
 
+  it("a gate without a next step says that approving finishes the run, in the inbox and in the step drawer", async () => {
+    const { client } = fakeClient();
+    mount({ ...client, listGates: async () => [fakeGate, { ...fakeGate, stepId: "wrap/approve" }] }, <GatesInbox />);
+    const [whole, sub] = await screen.findAllByRole("article");
+    expect(whole!.textContent).toContain("approve → finish run");
+    expect(sub!.textContent).toContain("approve → finish sub workflow");
+    cleanup();
+    render(<StepDrawer step={fakeDetail.steps[2]!} state={fakeDetail.stepStates.approve} events={[]} runId="run-aaaa1111" />);
+    expect(document.body.textContent).toContain("approve → finish run");
+  });
+
   it("runId narrows the inbox and a clear link asks the host for the unfiltered one", async () => {
     const onOpenGates = vi.fn();
     const { client } = fakeClient();

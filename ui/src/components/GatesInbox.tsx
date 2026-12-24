@@ -57,7 +57,7 @@ export function GateCard({ gate, busy, onResolve, onOpenRun, onOpenFlow }: {
         <div className="sui-kv sui-mono">
           <span>revisions <b>{gate.round}{gate.maxRounds !== null ? ` / ${gate.maxRounds}` : " / none allowed"}</b></span>
           <span title={clockTime(gate.waitingSince)}>waiting <b>{relativeTime(gate.waitingSince)}</b></span>
-          <span>approve → <b>{stepLink(gate.onApprove, "continue")}</b></span>
+          <span>approve → <b>{stepLink(gate.onApprove, gate.stepId.includes("/") ? "finish sub workflow" : "finish run")}</b></span>
           <span>revise → <b>{stepLink(gate.onRevise, "—")}</b></span>
           <span>kill → <b>{stepLink(gate.onKill, "end run")}</b></span>
         </div>
