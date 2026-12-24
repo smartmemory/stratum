@@ -58,7 +58,7 @@ export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, 
         <dt>started</dt><dd>{clockTime(timing.startedAt)}</dd>
         <dt>ended</dt><dd>{clockTime(timing.endedAt)}</dd>
         <dt>duration</dt><dd>{formatDuration(timing.durationMs)}</dd>
-        <dt>spent</dt><dd>{money(state?.spent?.usd)}{state?.spent?.dispatches ? ` · ${state.spent.dispatches} dispatches` : ""}</dd>
+        <dt>spent</dt><dd>{money(state?.spent)}{state?.spent?.dispatches ? ` · ${state.spent.dispatches} dispatches` : ""}</dd>
         <dt>after</dt><dd>{step.after?.length ? list(step.after) : "root"}</dd>
         {refs.length > 0 && (<><dt>data refs</dt><dd>{list(refs)}</dd></>)}
         {step.gate && (<><dt>routes</dt><dd>approve → {route(step.gate.on_approve, "continue")} · revise → {route(step.gate.on_revise, "—")} · kill → {route(step.gate.on_kill, "end")}</dd></>)}

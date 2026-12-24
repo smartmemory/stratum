@@ -73,6 +73,15 @@ describe("evaluateJudgedViaCodex", () => {
     expect(result.usage.usd).toBeGreaterThan(0);
   });
 
+  it("leaves the cost out when a call went out and nobody measured it", async () => {
+    const silent = fakeRun('{"holds":true,"reason":"r"}', {});
+    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: silent.run })).usage).toEqual({ tokens: 0 });
+    const broken = (async () => { throw new Error("connection lost"); }) as unknown as typeof runAgent;
+    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: broken })).usage).toEqual({ tokens: 0 });
+    const free = fakeRun('{"holds":true,"reason":"r"}', { tokens: 100, usd: 0 });
+    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: free.run })).usage).toEqual({ tokens: 100, usd: 0 });
+  });
+
   it("prefers connector-reported usd over the conservative estimate", async () => {
     const { run } = fakeRun('{"holds":true,"reason":"r"}', { tokens: 100, usd: 0.001234 });
     const result = await evaluateJudgedViaCodex({ statement: "s" }, {}, { run });

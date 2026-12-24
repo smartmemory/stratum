@@ -192,7 +192,7 @@ export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, on
                 <span className="sui-progress-track"><span className="sui-progress-fill" style={{ width: `${pct}%` }} /></span>
                 <span className="sui-mono sui-muted">{run.completedSteps}/{run.stepCount}</span>
               </span>
-              <span className="sui-mono sui-right">{money(run.spent.usd)}</span>
+              <span className="sui-mono sui-right">{money(run.spent)}</span>
               <span className="sui-mono sui-muted sui-right" title={run.startedAt ?? ""}>{relativeTime(run.startedAt)}</span>
             </div>
           );

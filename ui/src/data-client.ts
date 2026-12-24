@@ -39,7 +39,10 @@ export type StepKind = "do" | "set" | "gate" | "fanout" | "run" | "evaluate";
 /** Engine budget ledger (`engine/ledger.ts` Budget). Every field optional on old runs. */
 export interface Spent {
   dispatches?: number;
+  /** Measured dollars. 0 = measured and free. Absent = no call was priced. */
   usd?: number;
+  /** A call was made whose price nobody measured: `usd` is then a part of the cost, or absent. */
+  usdUnknown?: boolean;
   tokens?: number;
   ms?: number;
 }

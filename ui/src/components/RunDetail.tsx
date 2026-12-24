@@ -100,7 +100,7 @@ export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeatur
         )}
         <StatusPill status={run.displayStatus} />
         <span className="sui-push sui-mono sui-muted">
-          started {relativeTime(run.startedAt)} · spent {money(run.spent.usd)} · {run.completedSteps}/{run.stepCount} steps
+          started {relativeTime(run.startedAt)} · spent {money(run.spent)} · {run.completedSteps}/{run.stepCount} steps
           {run.maxRounds !== null ? ` · round ${run.round}/${run.maxRounds}` : ""}
         </span>
         <LiveToggle live={live} onChange={setLive} />

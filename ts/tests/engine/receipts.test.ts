@@ -516,6 +516,9 @@ describe("StratumEngine usage receipts", () => {
     expect(run.flowSpent.dispatches).toBe(2); // engine reservation + judge-reported dispatch
     expect(usageDebits(run.events)).toHaveLength(1);
     expect(usageDebits(run.events)[0]?.detail).toMatchObject({ amount: { tokens: 5 } });
+    // The judge named no price: the record says nothing about it, it does not say 0.
+    expect(run.events.find((event) => event.type === "judged")?.detail).toMatchObject({ usage: { tokens: 5 } });
+    expect((run.events.find((event) => event.type === "judged")?.detail as { usage: object }).usage).not.toHaveProperty("usd");
     expect(spineSpent(run).dispatches).toBeUndefined();
   });
 

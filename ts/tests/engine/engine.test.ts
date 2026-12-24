@@ -503,8 +503,10 @@ describe("P1 table-driven error harness", () => {
     const judgedEvent = (await engine.audit(planned.runId)).events.find((event) => event.type === "judged");
     expect(judgedEvent).toMatchObject({
       stepId: "finish",
-      detail: { statement: "s", holds: false, stakes: "cheap", model: "none", usage: { tokens: 0, usd: 0 } },
+      detail: { statement: "s", holds: false, stakes: "cheap", model: "none" },
     });
+    // A judge ran and nobody can say what it cost: nothing is claimed.
+    expect(judgedEvent?.detail).toHaveProperty("usage", {});
   });
 
   it("emits a judged event even when no runner is configured", async () => {

@@ -92,8 +92,14 @@ describe("judged predicates", () => {
       reason: "judge_error: provider unavailable",
       stakes: "paranoid",
       model: "test-codex-c/medium",
-      usage: { tokens: 0, usd: 0 },
     });
+    // The request went out and nobody said what it cost: unknown, not free.
+    expect(result.usage).toEqual({ tokens: 0 });
+  });
+
+  it("leaves the cost out when the provider reported no tokens", async () => {
+    generateObjectMock.mockResolvedValue({ object: { holds: true, reason: "ok" }, usage: {} } as never);
+    expect((await evaluateJudged({ statement: "x" })).usage).toEqual({ tokens: 0 });
   });
 
   it("rejects an empty statement before dispatch", async () => {

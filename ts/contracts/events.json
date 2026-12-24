@@ -21,7 +21,7 @@
         "reason": "string",
         "stakes": "string",
         "model": "string",
-        "usage": { "tokens": "number", "usd": "number" },
+        "usage": { "tokens?": "number", "usd?": "number" },
         "itemIndex?": "number",
         "stage?": "number"
       }

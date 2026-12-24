@@ -82,6 +82,62 @@ function spent(budget) {
   return out;
 }
 
+/** Every finished attempt of a step, those of its parallel items included. */
+const finishedAttempts = (state) => [state, ...(Array.isArray(state?.fanout?.items) ? state.fanout.items : [])]
+  .flatMap((holder) => (Array.isArray(holder?.attempts) ? holder.attempts : []));
+
+/** The bookings of real calls: the engine also writes receipts about itself (a step set back), which cost nothing. */
+const callReceipts = (run) => (Array.isArray(run?.receipts) ? run.receipts : []).filter((receipt) => receipt?.source !== "engine" && typeof receipt?.amount === "object" && receipt.amount !== null);
+
+/** The bookings of one step since it was last set back, so an earlier round's calls do not speak for this one. */
+function stepReceipts(run, id) {
+  const all = Array.isArray(run?.receipts) ? run.receipts : [];
+  const from = all.findLastIndex((receipt) => receipt?.source === "engine" && Array.isArray(receipt.detail?.reset) && receipt.detail.reset.some((item) => item?.stepId === id));
+  return callReceipts({ receipts: all.slice(from + 1) }).filter((receipt) => receipt.stepId === id);
+}
+
+/**
+ * Which part of a step's cost somebody measured. The ledger keeps no zero, so "free" and "nobody said" look the same in
+ * it. The receipts and attempts tell them apart: a call with a price (0 included) is measured, a finished call without
+ * one is not. A step that started no call (a gate, a command) is neither.
+ */
+function costKnowledge(run, id, state) {
+  const priced = (usage) => typeof usage?.usd === "number";
+  const out = { measured: typeof state?.spent?.usd === "number", unmeasured: false };
+  const receipts = stepReceipts(run, id);
+  out.measured ||= receipts.some((receipt) => priced(receipt.amount));
+  out.unmeasured ||= receipts.some((receipt) => !priced(receipt.amount));
+  if (state?.spent?.dispatches > 0) {
+    const attempts = finishedAttempts(state);
+    out.measured ||= attempts.some((item) => priced(item?.usage));
+    const booked = receipts.filter((receipt) => receipt.source !== "judged").length;
+    out.unmeasured ||= booked > 0 ? booked < attempts.length : attempts.some((item) => !priced(item?.usage));
+  }
+  for (const [childId, child] of Object.entries(state?.sub?.steps ?? {})) {
+    const inner = costKnowledge(run, `${id}/${childId}`, child);
+    out.measured ||= inner.measured;
+    out.unmeasured ||= inner.unmeasured;
+  }
+  return out;
+}
+
+/** The spend of a ledger with its cost told honestly: a measured 0 is there as 0, and `usdUnknown` says that (a part of) the cost was never measured. */
+function spentWithCost(budget, { measured, unmeasured }) {
+  const out = spent(budget);
+  if (measured && out.usd === undefined) out.usd = 0;
+  if (unmeasured) out.usdUnknown = true;
+  return out;
+}
+
+function runCost(run) {
+  const steps = Object.entries(run?.steps ?? {}).map(([id, state]) => costKnowledge(run, id, state));
+  const priced = callReceipts(run).map((receipt) => typeof receipt.amount?.usd === "number");
+  return {
+    measured: typeof run?.flowSpent?.usd === "number" || priced.includes(true) || steps.some((step) => step.measured),
+    unmeasured: priced.includes(false) || steps.some((step) => step.unmeasured),
+  };
+}
+
 /**
  * A live run (running or awaiting a gate) with no run event for longer than this reads as stale in the UI. A pick
  * forge-main may change. Stratum persists no heartbeat (the MCP progress ping is a notification, never stored), so
@@ -184,7 +240,7 @@ export function summarize(run, now = Date.now()) {
     updatedAt: lastEventAt,
     lastEventAt,
     stale,
-    spent: spent(run.flowSpent),
+    spent: spentWithCost(run.flowSpent, runCost(run)),
     waitingGates: countWaitingGates(run),
     ...projectOf(run),
   };
@@ -256,8 +312,11 @@ function attempt(record) {
   return out;
 }
 
-/** StepState → StepStateView: drops tokens, lessons, worktree/patch internals. */
-export function stepView(state, depth = 0) {
+/**
+ * StepState → StepStateView: drops tokens, lessons, worktree/patch internals. With the run and the step's id the cost
+ * also says what nobody measured.
+ */
+export function stepView(state, depth = 0, run = undefined, id = "") {
   const out = { status: state?.status ?? "pending", attempts: Array.isArray(state?.attempts) ? state.attempts.map(attempt) : [] };
   if (typeof state?.epoch === "number") out.epoch = state.epoch;
   if (state?.output !== undefined) out.output = state.output;
@@ -266,7 +325,7 @@ export function stepView(state, depth = 0) {
   const routed = failure(state?.routed);
   if (routed) out.routed = routed;
   if (typeof state?.iterations === "number") out.iterations = state.iterations;
-  if (state?.spent) out.spent = spent(state.spent);
+  if (state?.spent) out.spent = spentWithCost(state.spent, costKnowledge(run, id, state));
   if (Array.isArray(state?.fanout?.items)) {
     out.fanout = {
       items: state.fanout.items.map((item) => {
@@ -280,7 +339,7 @@ export function stepView(state, depth = 0) {
     };
   }
   if (depth === 0 && state?.sub && typeof state.sub.steps === "object" && state.sub.steps !== null) {
-    out.sub = { steps: Object.fromEntries(Object.entries(state.sub.steps).map(([id, sub]) => [id, stepView(sub, 1)])) };
+    out.sub = { steps: Object.fromEntries(Object.entries(state.sub.steps).map(([childId, sub]) => [childId, stepView(sub, 1, run, `${id}/${childId}`)])) };
     if (typeof state.sub.rounds === "number") out.sub.rounds = state.sub.rounds;
   }
   return out;
@@ -295,7 +354,7 @@ export function detail(run) {
   const out = {
     ...summarize(run),
     steps: (flow?.steps ?? []).map((step) => ({ ...step, kind: stepKind(step) })),
-    stepStates: Object.fromEntries(Object.entries(run.steps).map(([id, state]) => [id, stepView(state)])),
+    stepStates: Object.fromEntries(Object.entries(run.steps).map(([id, state]) => [id, stepView(state, 0, run, id)])),
     events: (Array.isArray(run.events) ? run.events : []).map((event) => {
       const view = { at: event.at, type: event.type };
       if (event.stepId !== undefined) view.stepId = event.stepId;

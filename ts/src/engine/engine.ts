@@ -2844,7 +2844,11 @@ export class StratumEngine {
           // outcome fields are snapshot-normalized above — plain values, no getters.
           stakes: outcome?.stakes ?? stakes,
           model: outcome?.model ?? "none",
-          usage: { tokens: usage.tokens ?? 0, usd: usage.usd ?? 0 },
+          // What the judge did not say stays unsaid: unknown, never 0.
+          usage: {
+            ...(usage.tokens !== undefined ? { tokens: usage.tokens } : {}),
+            ...(usage.usd !== undefined ? { usd: usage.usd } : {}),
+          },
           ...(fanoutItem ? { itemIndex: fanoutItem.itemIndex, stage: fanoutItem.stage } : {}),
         });
         this.recordPolicyVerdict(run, scope.flowName, step.id, ensureIndex, failureReason === undefined && outcome?.holds === true, "judged");

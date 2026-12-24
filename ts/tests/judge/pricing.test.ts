@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { baseModel, dispatchableModels, RETIRED_MODELS, MODEL_PRICING, DEVIN_MODEL_PRICING, usdFromTokens, devinUsdFromTokens } from "../../src/judge/pricing.js";
+import { baseModel, dispatchableModels, RETIRED_MODELS, MODEL_PRICING, DEVIN_MODEL_PRICING, usdFromTokens, knownUsdFromTokens, devinUsdFromTokens } from "../../src/judge/pricing.js";
 import { DEVIN_DEFAULT_MODEL } from "../../src/connectors/devin-model.js";
+
+it("tells a model without a price from a cheap one", () => {
+  expect(knownUsdFromTokens("no-such-model/high", { outputTokens: 1_000 })).toBeUndefined();
+  expect(knownUsdFromTokens("no-such-model", {})).toBeUndefined();
+  expect(knownUsdFromTokens(Object.keys(MODEL_PRICING)[0]!, { outputTokens: 1_000_000 })).toBeGreaterThan(0);
+});
 
 describe("synthetic catalog pricing adapters", () => {
   it("maps independent price rows and cache_read to cacheRead", () => {

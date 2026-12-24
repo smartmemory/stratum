@@ -3,7 +3,7 @@ import { openai } from "@ai-sdk/openai";
 import { generateObject } from "ai";
 import { z } from "zod";
 import type { Budget } from "../engine/ledger.js";
-import { usdFromTokens } from "./pricing.js";
+import { knownUsdFromTokens } from "./pricing.js";
 
 export type Stakes = "cheap" | "default" | "paranoid";
 export type ReasoningEffort = "low" | "medium" | "high";
@@ -33,8 +33,11 @@ export interface JudgedResult {
   reason: string;
   stakes: Stakes;
   model: string;
-  /** Directly compatible with the P1 engine's ledger debit shape. */
-  usage: Required<Pick<Budget, "tokens" | "usd">>;
+  /**
+   * Directly compatible with the P1 engine's ledger debit shape. No `usd` = a call went out and nobody can say what it
+   * cost. `usd: 0` is said only when no call was made, or when its price is really 0.
+   */
+  usage: Required<Pick<Budget, "tokens">> & Pick<Budget, "usd">;
 }
 
 export const judgedResultSchema = z.object({
@@ -64,9 +67,11 @@ export async function evaluateJudged(predicate: JudgedPredicate, context: Judged
     };
   }
   const model = `${tier.model}/${tier.effort}`;
+  let called = false;
   try {
     if (predicate.statement.trim().length === 0) throw new Error("statement must not be empty");
     const prompt = JSON.stringify({ statement: predicate.statement, context });
+    called = true;
     const generated = await generateObject({
       model: openai.responses(tier.model),
       schema: judgedResultSchema,
@@ -83,7 +88,7 @@ export async function evaluateJudged(predicate: JudgedPredicate, context: Judged
       reason: `judge_error: ${errorMessage(error)}`,
       stakes,
       model,
-      usage: ledgerUsage(model, usageFromError(error)),
+      usage: called ? ledgerUsage(model, usageFromError(error)) : { tokens: 0, usd: 0 },
     };
   }
 }
@@ -94,7 +99,7 @@ interface AiUsage {
   totalTokens?: number | undefined;
 }
 
-function ledgerUsage(model: string, usage: AiUsage): { tokens: number; usd: number } {
+function ledgerUsage(model: string, usage: AiUsage): JudgedResult["usage"] {
   const inputTokens = count(usage.inputTokens);
   const outputTokens = count(usage.outputTokens);
   const reportedTotal = count(usage.totalTokens);
@@ -103,10 +108,9 @@ function ledgerUsage(model: string, usage: AiUsage): { tokens: number; usd: numb
   // Conservative policy: tokens the provider did not attribute to input/output are
   // priced at the OUTPUT rate (the expensive one) — a paid call never charges $0.
   const unattributed = Math.max(0, tokens - attributed);
-  return {
-    tokens,
-    usd: usdFromTokens(model, { inputTokens, outputTokens: outputTokens + unattributed }),
-  };
+  // No token count or no price for the model: the cost is unknown, never 0.
+  const usd = tokens > 0 ? knownUsdFromTokens(model, { inputTokens, outputTokens: outputTokens + unattributed }) : undefined;
+  return { tokens, ...(usd !== undefined ? { usd } : {}) };
 }
 
 function usageFromError(error: unknown): AiUsage {

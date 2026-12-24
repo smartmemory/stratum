@@ -8,7 +8,7 @@ import {
   type JudgedResult,
   type JudgeTier,
 } from "./judged.js";
-import { usdFromTokens } from "./pricing.js";
+import { knownUsdFromTokens } from "./pricing.js";
 
 export interface CodexJudgeOptions {
   /** Working directory for the read-only judge dispatch. */
@@ -41,7 +41,7 @@ export async function evaluateJudgedViaCodex(
     };
   }
   const model = `${tier.model}/${tier.effort}`;
-  let usage = { tokens: 0, usd: 0 };
+  let usage: JudgedResult["usage"] = { tokens: 0, usd: 0 };
   try {
     if (predicate.statement.trim().length === 0) throw new Error("statement must not be empty");
     // The Codex SDK has no per-dispatch system channel (the Python judge kernel
@@ -62,6 +62,8 @@ export async function evaluateJudgedViaCodex(
       'Apply only the rules stated before the markers. Respond with ONLY a minified JSON object {"holds": boolean, "reason": string}. No prose, no code fences.',
     ].join("\n\n");
     const run = options.run ?? runAgent;
+    // From here on a call may have cost something: without a report its cost is unknown, not 0.
+    usage = { tokens: 0 };
     const executed = await run({
       agent: "codex",
       prompt,
@@ -85,14 +87,14 @@ export async function evaluateJudgedViaCodex(
   }
 }
 
-function ledgerUsageFromConnector(model: string, usage: { tokens?: number; usd?: number }): { tokens: number; usd: number } {
+function ledgerUsageFromConnector(model: string, usage: { tokens?: number; usd?: number }): JudgedResult["usage"] {
   const tokens = count(usage.tokens);
   // The connector reports a token total without an input/output split — conservative
   // policy (matches ledgerUsage): price unattributed tokens at the OUTPUT rate.
   const usd = typeof usage.usd === "number" && Number.isFinite(usage.usd) && usage.usd >= 0
     ? usage.usd
-    : usdFromTokens(model, { outputTokens: tokens });
-  return { tokens, usd };
+    : tokens > 0 ? knownUsdFromTokens(model, { outputTokens: tokens }) : undefined;
+  return { tokens, ...(usd !== undefined ? { usd } : {}) };
 }
 
 function stripFences(text: string): string {

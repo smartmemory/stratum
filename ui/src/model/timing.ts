@@ -66,8 +66,12 @@ export function clockTime(iso: string | null | undefined): string {
   return d.toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-export function money(usd: number | undefined): string {
-  return `$${(Number(usd) || 0).toFixed(2)}`;
+/** What was spent, never a zero nobody measured: "—" = no paid call, "unknown" = nobody measured it, "$0.42 + unknown" = a part. */
+export function money(spent: { usd?: number; usdUnknown?: boolean } | undefined): string {
+  const usd = spent?.usd;
+  if (typeof usd !== "number") return spent?.usdUnknown ? "unknown" : "—";
+  const amount = usd > 0 && usd < 0.005 ? "<$0.01" : `$${usd.toFixed(2)}`;
+  return spent?.usdUnknown ? `${amount} + unknown` : amount;
 }
 
 /** Compact one-line rendering of an unknown value (event detail, attempt result). */

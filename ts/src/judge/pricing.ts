@@ -46,6 +46,11 @@ export function usdFromTokens(model: string, usage: PricedTokenUsage): number {
   return usdFromTable(MODEL_PRICING[baseModel(model)], usage);
 }
 
+/** The cost of a call that took tokens, or undefined when its model has no price: a paid call never reads as free. */
+export function knownUsdFromTokens(model: string, usage: PricedTokenUsage): number | undefined {
+  return Object.hasOwn(MODEL_PRICING, baseModel(model)) ? usdFromTokens(model, usage) : undefined;
+}
+
 /**
  * The devin counterpart of usdFromTokens, priced from DEVIN_MODEL_PRICING
  * (STRAT-AGENT-DEVIN-1 D6). Every dispatched devin id is in the table by
