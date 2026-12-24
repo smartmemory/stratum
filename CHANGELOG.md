@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Added: runs show their project and the version of the workflow they ran. Old runs say that it is unknown.
+
 - Added: `stratum learn propose` and `decide`, a review date and reported use for lessons, and a comparison group of runs without the lesson in `learn evidence`. Writes accept `--seen` and are refused when the lesson has changed since.
 - Changed: guidance offered to a step names each lesson and asks the step to say which one it followed.
 
