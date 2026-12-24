@@ -300,6 +300,31 @@ describe("P5 frozen MCP surface", () => {
     } finally { await pair.close(); }
   });
 
+  it("takes a note at a gate, names it in the tool's schema, and returns it to the reopened step and in the audit", async () => {
+    const root = await mkdtemp(join(tmpdir(), "stratum-p5-note-")); roots.push(root);
+    const subject = inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }));
+    const pair = await connected({ engine: subject });
+    try {
+      const tool = (await pair.client.listTools()).tools.find((candidate) => candidate.name === "stratum_gate_resolve");
+      expect(tool?.inputSchema.properties?.note).toMatchObject({ type: "string", description: expect.stringContaining("Kept with the decision") });
+      expect(tool?.inputSchema.required).not.toContain("note");
+      const planned = response(await pair.client.callTool({ name: "stratum_plan", arguments: { input: {}, spec: {
+        version: 1, contracts: { Result: { value: "string" } }, flows: { entry: "main", main: {
+          input: {}, output: { from: "${build.output}", contract: "Result" }, max_rounds: 1,
+          steps: [{ id: "build", do: "build", out: "Result" }, { id: "review", after: ["build"], gate: { on_approve: null, on_revise: "build", on_kill: null } }],
+        } },
+      } } }));
+      const runId = planned.runId as string;
+      await subject.stepDone(runId, "build", { output: { value: "v1" } }, (planned.ready as Array<{ dispatchToken: string }>)[0]!.dispatchToken);
+      const revised = response(await pair.client.callTool({ name: "stratum_gate_resolve", arguments: {
+        runId, stepId: "review", decision: "revise", gateToken: await currentGateToken(subject, runId), note: "wrong total",
+      } }));
+      expect(revised.ready).toMatchObject([{ id: "build", do: "build", gateNote: { gate: "review", note: "wrong total" } }]);
+      const audit = response(await pair.client.callTool({ name: "stratum_audit", arguments: { runId } }));
+      expect(audit.events).toContainEqual(expect.objectContaining({ type: "gate_resolved", detail: { decision: "revise", target: "build", note: "wrong total" } }));
+    } finally { await pair.close(); }
+  });
+
   it("surfaces structured spec validation errors instead of a bare internal error", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-spec-errors-")); roots.push(root);
     const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });

@@ -36,7 +36,7 @@
     "failed": { "detail": { "attempt": "number", "reason": "string" } },
     "budget_exhausted": { "detail": { "attempt": "number", "reason": "string" } },
     "gate_waiting": { "stepId": "string" },
-    "gate_resolved": { "stepId": "string", "detail": { "decision": "string", "target": "string|null" } },
+    "gate_resolved": { "stepId": "string", "detail": { "decision": "string", "target": "string|null", "note?": "string" } },
     "fanout_item_ready": { "stepId": "string", "detail": { "itemIndex": "number", "lessons?": { "$array": "string" }, "lessonsSuppressed?": { "$array": { "revisionId": "string", "reason": "string" } } } },
     "fanout_item_dispatched": {
       "stepId": "string",

@@ -247,12 +247,14 @@ interface GateOptions {
   flowId: string;
   stepId: string;
   token: string;
+  note?: string;
 }
 
 function parseGate(args: string[]): GateOptions | undefined {
   const [action, flowId, stepId, ...flags] = args;
   if ((action !== "approve" && action !== "reject" && action !== "revise") || !flowId || !stepId) return undefined;
   let token: string | undefined;
+  let note: string | undefined;
   for (let index = 0; index < flags.length; index += 1) {
     const flag = flags[index];
     if (flag === "--token") {
@@ -263,7 +265,9 @@ function parseGate(args: string[]): GateOptions | undefined {
       continue;
     }
     if (flag === "--note") {
-      if (flags[index + 1] === undefined) return undefined;
+      const value = flags[index + 1];
+      if (value === undefined) return undefined;
+      note = value;
       index += 1;
       continue;
     }
@@ -278,7 +282,7 @@ function parseGate(args: string[]): GateOptions | undefined {
   // S1: observation-time echo — the token the human saw at `query gates` is
   // REQUIRED and carried verbatim into the decision. No resolve-time audit fetch.
   if (token === undefined) return undefined;
-  return { action, flowId, stepId, token };
+  return { action, flowId, stepId, token, ...(note !== undefined && note.trim() !== "" ? { note } : {}) };
 }
 
 export async function gateCommand(args: string[]): Promise<number> {
@@ -334,14 +338,16 @@ export async function gateCommand(args: string[]): Promise<number> {
         return 1;
       }
     }
-    // v1 engine gateResolve carries no note/resolver fields, so validated flags
-    // are intentionally accepted and dropped at this CLI compatibility boundary.
+    // The note goes to the engine: it is kept with the decision and, on revise, handed to the
+    // reopened step. v1 has no field for the resolver, so a validated --resolved-by is still
+    // accepted and dropped at this CLI compatibility boundary.
     // S1: pass the caller-supplied observation-time token VERBATIM — no
     // resolve-time audit fetch. A stale token (the gate advanced to a new round
     // since the human observed it) is rejected by the engine's gate fencing,
     // surfaced below as an INVALID error, instead of being silently rebound.
     const result = await new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), evaluateRunner: createEvaluateRunner() })
-      .gateResolve(parsed.flowId, parsed.stepId, decision, parsed.token);
+      .gateResolve(parsed.flowId, parsed.stepId, decision, parsed.token, undefined, parsed.note);
+    const noted = parsed.note !== undefined ? { note: parsed.note } : {};
     // Python result vocabulary, decided from the GATE'S OWN ROUTE, never from
     // downstream advancement (a routed target may complete synchronously):
     // any named route → "execute_step"; terminal kill → "killed"; revise past
@@ -355,11 +361,11 @@ export async function gateCommand(args: string[]): Promise<number> {
     // The decision was taken, but what it started ended the run: "ok" and exit 0 would hide that.
     if (decision !== "kill" && resultWord !== "max_rounds_exceeded" && (result.status === "failed" || result.status === "budget_exhausted")) {
       const text = `The ${decision === "approve" ? "approval" : "revision"} was taken, then the run failed: ${result.failure.reason}`;
-      writeJson({ _schema_version: "1", ok: false, flow_id: parsed.flowId, step_id: parsed.stepId, outcome: decision, result: resultWord, run_status: result.status, error: { code: "RUN_FAILED", message: text } });
+      writeJson({ _schema_version: "1", ok: false, flow_id: parsed.flowId, step_id: parsed.stepId, outcome: decision, result: resultWord, run_status: result.status, ...noted, error: { code: "RUN_FAILED", message: text } });
       process.stderr.write(`stratum gate: ${text}\n`);
       return 1;
     }
-    writeJson({ _schema_version: "1", ok: true, flow_id: parsed.flowId, step_id: parsed.stepId, outcome: decision, result: resultWord });
+    writeJson({ _schema_version: "1", ok: true, flow_id: parsed.flowId, step_id: parsed.stepId, outcome: decision, result: resultWord, ...noted });
     return 0;
   } catch (error) {
     writeError("INVALID", message(error));

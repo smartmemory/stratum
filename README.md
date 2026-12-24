@@ -823,6 +823,8 @@ Declare the gate directly on a step, as shown in the [full gate example](#full-e
 
 Gates are resolved through `stratum_gate_resolve` with `runId`, `stepId`, `decision`, and the observation-time `gateToken`. The token fences stale decisions. The CLI uses `approve`, `revise`, and `reject`, where `reject` maps to the engine's `kill` decision.
 
+An optional `note` (CLI: `--note`) is what the person who decided wrote. It is stored verbatim with the decision, in the `gate_resolved` event that `stratum_audit` and `stratum_flow_poll` return, for all three decisions. On **revise** it is also handed to the step that is opened again, as `gateNote: { gate, note }` on its ready entry: data beside `do`, never part of it and never evaluated as an expression. A reopened `run` step hands it to the steps of its subflow. It stays through retries of that step, and the next revise that resets the step clears it. Without a note, or with an empty one, nothing is stored.
+
 - **approve** routes to `on_approve`, or completes the gate when the route is `null`.
 - **revise** resets the affected descendant region and routes to `on_revise` while round limits remain.
 - **kill** routes to `on_kill`, or terminates the run when the route is `null`.

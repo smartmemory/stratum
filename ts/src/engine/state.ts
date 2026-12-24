@@ -174,6 +174,12 @@ export interface CarryEntry {
   provenance: CarryProvenance;
 }
 
+/** What a person wrote when they sent a step back, and the gate they wrote it at. */
+export interface GateNote {
+  gate: string;
+  note: string;
+}
+
 export interface StepState {
   status: StepStatus;
   attempts: AttemptRecord[];
@@ -188,6 +194,9 @@ export interface StepState {
   output?: unknown;
   failure?: FailureContext;
   routed?: FailureContext;
+  /** The note typed at the gate whose revise reopened this step. A person's text: handed to the worker
+   *  as data, never rendered as part of `do`. The next reset of this step clears it. */
+  gateNote?: GateNote;
   /** Successful bounded iterate cycles; kept separately from retry attempts. */
   iterations?: number;
   fanout?: FanoutState;

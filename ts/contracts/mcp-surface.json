@@ -152,6 +152,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   }
                 },
                 {
@@ -164,6 +168,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   },
                   "flow": "string",
                   "step": "string",
@@ -277,6 +285,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   }
                 },
                 {
@@ -289,6 +301,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   },
                   "flow": "string",
                   "step": "string",
@@ -450,6 +466,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   }
                 },
                 {
@@ -462,6 +482,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   },
                   "flow": "string",
                   "step": "string",
@@ -566,6 +590,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   }
                 },
                 {
@@ -578,6 +606,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   },
                   "flow": "string",
                   "step": "string",
@@ -710,12 +742,16 @@
       }
     },
     "stratum_gate_resolve": {
+      "request_notes": {
+        "note": "What the person who decided wrote, in their own words. Kept with the decision in the run and shown by stratum_audit. On revise it is also handed to the reopened step as gateNote, as data: it is never read as an expression."
+      },
       "request": {
         "runId": "string",
         "stepId": "string",
         "decision": "string",
         "gateToken": "string",
-        "user_id?": "string"
+        "user_id?": "string",
+        "note?": "string"
       },
       "responses": {
         "ready": {
@@ -733,6 +769,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   }
                 },
                 {
@@ -745,6 +785,10 @@
                   "previousFailure?": {
                     "attempt": "number",
                     "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
                   },
                   "flow": "string",
                   "step": "string",

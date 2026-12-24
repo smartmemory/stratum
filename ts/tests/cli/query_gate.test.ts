@@ -174,7 +174,7 @@ describe("CLI query and gate compatibility", () => {
 
     const approved = await withStateRoot(root, () => captureMain(["gate", "approve", runId, "review", "--token", token, "--note", "looks good", "--resolved-by", "human"]));
     expect(approved).toMatchObject({ code: 0, stderr: "" });
-    expect(JSON.parse(approved.stdout)).toEqual({ _schema_version: "1", ok: true, flow_id: runId, step_id: "review", outcome: "approve", result: "complete" });
+    expect(JSON.parse(approved.stdout)).toEqual({ _schema_version: "1", ok: true, flow_id: runId, step_id: "review", outcome: "approve", result: "complete", note: "looks good" });
 
     const conflict = await withStateRoot(root, () => captureMain(["gate", "approve", runId, "review", "--token", token]));
     expect(conflict.code).toBe(2);
@@ -323,6 +323,28 @@ describe("CLI query and gate compatibility", () => {
     // The gate must still be awaiting — no token, no decision.
     const gates = await withStateRoot(root, () => captureMain(["query", "gates"]));
     expect(JSON.parse(gates.stdout)).toHaveLength(1);
+  });
+
+  it("keeps --note with the decision, answers with it, and hands it to the step that revise reopens", async () => {
+    const { root, engine: subject } = await engine();
+    const planned = await subject.plan(gateReviseFlow, {});
+    const runId = planned.runId;
+    await subject.stepDone(runId, "work", { output: { value: "round-1" } });
+    const revised = await withStateRoot(root, async () => captureMain(["gate", "revise", runId, "review", "--token", await gateTokenFor(root, runId), "--note", "use ${input.x} net"]));
+    expect(revised.code).toBe(0);
+    expect(JSON.parse(revised.stdout)).toMatchObject({ ok: true, outcome: "revise", note: "use ${input.x} net" });
+    expect(await subject.resume(runId)).toMatchObject({ status: "ready", ready: [{ id: "work", gateNote: { gate: "review", note: "use ${input.x} net" } }] });
+
+    await subject.stepDone(runId, "work", { output: { value: "round-2" } });
+    const plain = await withStateRoot(root, async () => captureMain(["gate", "reject", runId, "review", "--token", await gateTokenFor(root, runId), "--note", "not needed any more"]));
+    expect(JSON.parse(plain.stdout)).toMatchObject({ ok: true, outcome: "kill", note: "not needed any more" });
+    expect((await subject.audit(runId)).events.filter((event) => event.type === "gate_resolved").map((event) => (event.detail as { note?: string }).note))
+      .toEqual(["use ${input.x} net", "not needed any more"]);
+
+    const quiet = await subject.plan(gateReviseFlow, {});
+    await subject.stepDone(quiet.runId, "work", { output: { value: "round-1" } });
+    const silent = await withStateRoot(root, async () => captureMain(["gate", "revise", quiet.runId, "review", "--token", await gateTokenFor(root, quiet.runId)]));
+    expect(Object.keys(JSON.parse(silent.stdout) as object)).toEqual(["_schema_version", "ok", "flow_id", "step_id", "outcome", "result"]);
   });
 
   it("rejects a stale observation-time token after the gate advances to a new round", async () => {
