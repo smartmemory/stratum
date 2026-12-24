@@ -124,7 +124,7 @@ export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, on
       </div>
       <ErrorLine error={error} />
       {unreadable.length > 0 && (
-        <p className="sui-muted" role="status">{unreadable.length === 1 ? "1 run" : `${unreadable.length} runs`} could not be read: {unreadable.join(", ")}</p>
+        <p className="sui-muted" role="status" style={{ padding: "0 16px" }}>{unreadable.length === 1 ? "1 run" : `${unreadable.length} runs`} could not be read: {unreadable.join(", ")}</p>
       )}
 
       <div className="sui-runs-head sui-runs-grid">
