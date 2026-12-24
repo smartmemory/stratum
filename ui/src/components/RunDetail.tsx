@@ -118,7 +118,7 @@ export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeatur
       {(onCompare || actions) && (
         <div className="sui-bar" data-testid="run-actions">
           {onCompare && <CompareWith key={run.id} run={run} onCompare={(otherId) => onCompare(run.id, otherId)} />}
-          {actions?.(run)}
+          <>{actions?.(run)}</>
         </div>
       )}
       <ErrorLine error={error} />
