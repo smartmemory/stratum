@@ -1,9 +1,10 @@
 import { Fragment, useMemo, useState } from "react";
 import type { RunEvent, StepSpec, StepStateView } from "../data-client";
+import { documentsOf } from "../model/documents";
 import { dataRefs } from "../model/graph";
 import { eventColor, kindTone } from "../model/status";
 import { clockTime, formatDuration, money, preview, stepTiming } from "../model/timing";
-import { EntityLink } from "../nav";
+import { EntityLink, useNav } from "../nav";
 import { Expandable, fullText, StatusPill, StepLink } from "./bits";
 import { RunnerFactsView } from "./RunnerFacts";
 
@@ -28,6 +29,26 @@ function Json({ value }: { value: unknown }) {
     return raw.length > 20_000 ? `${raw.slice(0, 20_000)}\n… (${raw.length - 20_000} more characters)` : raw;
   }, [value]);
   return <pre className="sui-pre">{text}</pre>;
+}
+
+/** The documents the step's brief and its result name. Each opens in the host's reader, or stays text when the host cannot open it. */
+function Documents({ step, output, runId }: { step: StepSpec; output: unknown; runId?: string }) {
+  const nav = useNav();
+  const paths = useMemo(() => documentsOf(step, output), [step, output]);
+  return (
+    <section className="sui-section" data-testid="step-documents">
+      <div className="sui-section-head"><span className="sui-micro">documents</span><span className="sui-mono sui-muted">{paths.length}</span></div>
+      {paths.length === 0 && <div className="sui-muted sui-pad">No document is linked to this step.</div>}
+      {paths.map((path) => {
+        const open = nav?.document?.(path, runId);
+        return (
+          <div key={path} className="sui-pad" style={{ overflowWrap: "anywhere" }}>
+            {open ? <button type="button" className="sui-link" onClick={open}>{path}</button> : <span>{path}</span>}
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, onOpenGates, onOpenFlow }: StepDrawerProps) {
@@ -76,6 +97,8 @@ export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, 
       {state?.routed && (
         <div className="sui-callout"><b>routed</b> (attempt {state.routed.attempt}): {state.routed.reason}</div>
       )}
+
+      <Documents step={step} output={state?.output} runId={runId} />
 
       <section className="sui-section">
         <div className="sui-section-head"><span className="sui-micro">attempts</span><span className="sui-mono sui-muted">{attempts.length}</span></div>

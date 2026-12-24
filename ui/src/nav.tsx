@@ -21,6 +21,8 @@ export interface Nav {
   open?: (target: NavTarget) => void;
   /** False when the host has no page for a target (the standalone shell has no feature page); the link then stays text. Absent: every target is openable. */
   has?: (target: NavTarget) => boolean;
+  /** What opens a document of a run's project (a path a step names), or null when the host cannot open that one. Absent: paths stay text. */
+  document?: (path: string, runId?: string) => (() => void) | null;
 }
 
 const NavContext = createContext<Nav | null>(null);
