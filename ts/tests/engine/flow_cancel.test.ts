@@ -12,6 +12,7 @@ import { procStartTime, processIdentity } from "../../src/connectors/proc_identi
 import { StateStore, type PersistedRun } from "../../src/engine/state.js";
 import { cancelFlow } from "../../src/engine/flow_cancel.js";
 import type { ForegroundRunMeta } from "../../src/connectors/foreground_registry.js";
+import { inProject } from "../helpers/in_project.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -26,7 +27,7 @@ async function subject(connector?: EngineConnector, root?: string) {
   const stateRoot = root ?? await mkdtemp(join(tmpdir(), "stratum-flowcancel-"));
   if (!root) roots.push(stateRoot);
   return {
-    engine: new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...(connector ? { connector } : {}) }),
+    engine: inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...(connector ? { connector } : {}) })),
     root: stateRoot,
     store: new StateStore(stateRoot),
   };
@@ -521,7 +522,7 @@ describe("STRAT-FLOW-CANCEL-FG S01 — cross-process foreground cancel", () => {
     // and the driver claiming it. The driver must re-read under its own lock and abandon.
     const canceller = await subject(echo, first.root);
     let cancelled = false;
-    const driver = new StratumEngine({
+    const driver = inProject(new StratumEngine({
       stateRoot: first.root,
       evaluator: createEvaluator(),
       connector: echo,
@@ -530,7 +531,7 @@ describe("STRAT-FLOW-CANCEL-FG S01 — cross-process foreground cancel", () => {
         cancelled = true;
         await canceller.engine.flowCancel(runId);
       } },
-    });
+    }));
     await driver.rehydrateBgFlows();
     expect(cancelled).toBe(true);
     await vi.waitFor(async () => {
@@ -556,10 +557,10 @@ describe("STRAT-FLOW-CANCEL-FG S01 — cross-process foreground cancel", () => {
 
     const warnings: string[] = [];
     const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => { warnings.push(String(chunk)); return true; });
-    const driver = new StratumEngine({
+    const driver = inProject(new StratumEngine({
       stateRoot: first.root, evaluator: createEvaluator(), connector: echo,
       lockOptions: { identity: async () => "alive" },
-    });
+    }));
     await driver.rehydrateBgFlows();
     spy.mockRestore();
     expect(warnings.join("")).toMatch(/not rehydrating/);
@@ -623,7 +624,12 @@ describe("STRAT-FLOW-CANCEL-FG S01 — the driver lease", () => {
     const first = await subject(echo);
     const planned = await first.engine.plan(taskFlow, { name: "Ada" });
     const lease = join(first.root, `${planned.runId}.driver`);
-    // pid 1 is launchd/init: alive, EPERM to a non-root probe, and unreadable — "unknown".
+    // A holder of another user answers EPERM, so it is "unknown". Answered here by hand: in a container pid 1 can be our own.
+    const realKill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === 1) throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+      return realKill(pid, signal);
+    });
     await writeFile(lease, JSON.stringify({ pid: 1, startTime: "opaque", token: "opaque-lease", at: "now" }), "utf8");
     const second = await subject(echo, first.root);
     await expect(second.engine.flowCancel(planned.runId)).rejects.toMatchObject({

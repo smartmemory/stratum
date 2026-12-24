@@ -17,6 +17,7 @@ import { StateStore } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { assertShape, assertToolResponse, mcpSurface } from "../../src/mcp/contracts.js";
 import { createMcpServer, createToolDispatcher, type McpDependencies, type ToolDispatcher } from "../../src/mcp/server.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 const strays: number[] = [];
@@ -67,7 +68,7 @@ async function harness(extra: Partial<McpDependencies> = {}): Promise<Harness> {
   const stateRoot = await mkdtemp(join(tmpdir(), "stratum-fgc-state-"));
   const registryRoot = await mkdtemp(join(tmpdir(), "stratum-fgc-reg-"));
   roots.push(stateRoot, registryRoot);
-  const engine = new StratumEngine({ stateRoot, evaluator: createEvaluator() });
+  const engine = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator() }));
   const dispatcher = createToolDispatcher({ engine, foregroundRegistryRoot: registryRoot, ...extra });
   const planned = await dispatcher.call("stratum_plan", { spec: simpleFlow, input: { name: "Ada" } });
   const ready = planned.ready as Array<{ id: string; dispatchToken: string }>;
@@ -163,10 +164,10 @@ async function bgSubject(): Promise<{ dispatcher: ToolDispatcher; runId: string 
   roots.push(stateRoot);
   let release: (() => void) | undefined;
   const blocked = new Promise<void>((resolve) => { release = resolve; });
-  const engine = new StratumEngine({
+  const engine = inProject(new StratumEngine({
     stateRoot, evaluator: createEvaluator(),
     connector: async ({ prompt }) => { await blocked; return { output: { value: prompt } }; },
-  });
+  }));
   const dispatcher = createToolDispatcher({ engine });
   const started = await dispatcher.call("stratum_flow_run_bg", { spec: simpleFlow, input: { name: "Ada" } });
   const runId = started.runId as string;
@@ -329,10 +330,10 @@ describe("STRAT-FLOW-CANCEL-FG stratum_flow_cancel", () => {
     let connectorCalls = 0;
     let release: (() => void) | undefined;
     const blocked = new Promise<void>((resolve) => { release = resolve; });
-    const engineA = new StratumEngine({
+    const engineA = inProject(new StratumEngine({
       stateRoot, evaluator: createEvaluator(),
       connector: async ({ prompt }) => { connectorCalls += 1; await blocked; return { output: { value: prompt } }; },
-    });
+    }));
     const dispatcherA = createToolDispatcher({ engine: engineA, foregroundRegistryRoot: registryRoot, runAgent: spawningAgent(path) });
     const planned = await dispatcherA.call("stratum_plan", { spec: fanoutFlow, input: { name: "Ada" } });
     const runId = planned.runId as string;
@@ -353,7 +354,7 @@ describe("STRAT-FLOW-CANCEL-FG stratum_flow_cancel", () => {
       await waitForDescendant(path);
       await waitForRecordedGroup(registryRoot, runId);
 
-      const engineB = new StratumEngine({ stateRoot, evaluator: createEvaluator() });
+      const engineB = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator() }));
       const dispatcherB = createToolDispatcher({ engine: engineB, foregroundRegistryRoot: registryRoot });
       const failure = await dispatcherB.call("stratum_flow_cancel", { runId }).catch((error: unknown) => error);
       expect(errorData(failure)).toMatchObject({

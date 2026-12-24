@@ -6,20 +6,21 @@ import { StratumEngine } from "../../src/engine/engine.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { harvest } from "../../src/learn/harvest.js";
 import { classify } from "../../src/learn/classify.js";
+import { inProject } from "../helpers/in_project.js";
 
 describe("harvest engine-produced fanout failures", () => {
   it.each(["all", "any"])("preserves item/stage recovery and deduplicates require %s", async (require) => {
     const root = await mkdtemp(join(tmpdir(), "stratum-harvest-fanout-"));
     try {
       const calls = new Map<string, number>();
-      const engine = new StratumEngine({ stateRoot: root, evaluator: createEvaluator(),
+      const engine = inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(),
         connector: async ({ prompt }) => {
           const call = (calls.get(prompt) ?? 0) + 1;
           calls.set(prompt, call);
           const valid = prompt === "first b" || (prompt !== "second b" && call > 1);
           return { output: { value: valid ? "ok" : "bad" } };
         },
-      });
+      }));
       const planned = await engine.plan({ version: 1, contracts: { Result: { value: "string" } },
         flows: { entry: "main", main: { input: { items: "string[]" },
           output: { from: "${fan.output[1]}", contract: "Result" },
@@ -66,8 +67,8 @@ describe("harvest engine-produced fanout failures", () => {
   it("harvests a broken contract once, unrecovered, although attempts remain", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-harvest-fanout-"));
     try {
-      const engine = new StratumEngine({ stateRoot: root, evaluator: createEvaluator(),
-        connector: async () => ({ output: { value: 42 } }) });
+      const engine = inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(),
+        connector: async () => ({ output: { value: 42 } }) }));
       const planned = await engine.plan({ version: 1, contracts: { Result: { value: "string" } },
         flows: { entry: "main", main: { input: { items: "string[]" },
           output: { from: "${fan.output[0]}", contract: "Result" },

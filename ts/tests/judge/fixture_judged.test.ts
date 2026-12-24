@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StratumEngine } from "../../src/engine/engine.js";
+import { inProject } from "../helpers/in_project.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { createFixtureJudge } from "../../src/judge/fixture_judged.js";
 import { createToolDispatcher, judgeBackend } from "../../src/mcp/server.js";
@@ -139,12 +140,12 @@ describe("fixture judged backend", () => {
       }),
     };
     expect(judgeBackend(env)).toBe("fixture");
-    const engine = new StratumEngine({
+    const engine = inProject(new StratumEngine({
       stateRoot: root,
       evaluator: createEvaluator(),
       connector: async ({ prompt }) => ({ output: { value: prompt } }),
       judge: createFixtureJudge(env),
-    });
+    }));
     const spec = {
       version: 1,
       contracts: { Result: { value: "string" } },

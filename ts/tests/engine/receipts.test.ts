@@ -7,6 +7,7 @@ import { buildReceipt, ReceiptValidationError, spineSpent } from "../../src/engi
 import { StateStore, type AuditEvent, type PersistedRun } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { tokenEchoingEngine, type TokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 
@@ -21,12 +22,12 @@ async function subject(options: { connector?: EngineConnector; judge?: JudgeRunn
   const root = await mkdtemp(join(tmpdir(), "stratum-receipts-"));
   roots.push(root);
   const store = new StateStore(root);
-  const engine = tokenEchoingEngine(new StratumEngine({
+  const engine = tokenEchoingEngine(inProject(new StratumEngine({
     stateRoot: root,
     evaluator: createEvaluator(),
     ...(options.connector ? { connector: options.connector } : {}),
     ...(options.judge ? { judge: options.judge } : {}),
-  }));
+  })));
   return { engine, store };
 }
 

@@ -17,6 +17,7 @@ import {
 import { StateStore, type PersistedRun } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { tokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 const restores: Array<() => Promise<void>> = [];
@@ -67,7 +68,7 @@ const spec = {
 };
 
 async function plannedRun(stateRoot: string): Promise<string> {
-  const engine = new StratumEngine({ stateRoot, evaluator: createEvaluator() });
+  const engine = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator() }));
   const first = await engine.plan(spec, { name: "Ada" });
   return first.runId;
 }
@@ -93,8 +94,8 @@ describe("F1 — a driver lease is reclaimed by TOKEN, never by bare process ide
   it("does not let a second engine over one state root steal a live sibling's lease", async () => {
     const stateRoot = await tempRoot("stratum-f1-engine-");
     const runId = await plannedRun(stateRoot);
-    const held = new StratumEngine({ stateRoot, evaluator: createEvaluator() });
-    const other = new StratumEngine({ stateRoot, evaluator: createEvaluator() });
+    const held = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator() }));
+    const other = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator() }));
 
     // `held` pins the run for real, through its own public bg path.
     const store = new StateStore(stateRoot);
@@ -186,7 +187,7 @@ describe("F5 — a driver lease whose release FAILS is not a lease this engine h
   it("keeps the token so the same engine can reclaim its own lease after a transient failure", async () => {
     const stateRoot = await tempRoot("stratum-f5-release-");
     const runId = await plannedRun(stateRoot);
-    const engine = new StratumEngine({ stateRoot, evaluator: createEvaluator() });
+    const engine = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator() }));
     const store = new StateStore(stateRoot);
     const internals = engine as unknown as {
       selfIdentityReady: Promise<void>;
@@ -225,11 +226,11 @@ describe("F2 — a pin site that fails leaves no bookkeeping behind", () => {
     const store = new StateStore(stateRoot);
     // `beforePin` is the engine's own seam: it runs after the run is planned and before the
     // locked pin section, which is exactly where a competing process could occupy the lease.
-    const engine = new StratumEngine({
+    const engine = inProject(new StratumEngine({
       stateRoot,
       evaluator: createEvaluator(),
       hooks: { beforePin: (runId) => blockLeaseWrites(stateRoot, runId) },
-    });
+    }));
 
     await expect(engine.flowRunBg(spec, { name: "Ada" })).rejects.toBeDefined();
     const ids = await store.list();
@@ -249,7 +250,7 @@ describe("F2 — a pin site that fails leaves no bookkeeping behind", () => {
     await store.save(run);
     await blockLeaseWrites(stateRoot, runId);
 
-    const engine = new StratumEngine({ stateRoot, evaluator: createEvaluator() });
+    const engine = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator() }));
     // The scan swallows per-run failures by design; what must NOT survive is a `running`
     // bgFlows entry naming a driver that never launched.
     await engine.rehydrateBgFlows();
@@ -258,11 +259,11 @@ describe("F2 — a pin site that fails leaves no bookkeeping behind", () => {
 
   it("a refused gate re-kick leaves the gate pending instead of consuming it", async () => {
     const stateRoot = await tempRoot("stratum-f2-gate-");
-    const engine = tokenEchoingEngine(new StratumEngine({
+    const engine = tokenEchoingEngine(inProject(new StratumEngine({
       stateRoot,
       evaluator: createEvaluator(),
       connector: async ({ prompt }) => ({ output: { value: prompt } }),
-    }));
+    })));
     const started = await engine.flowRunBg(await gateFixture(), { name: "Ada" });
     await waitForBg(engine, started.runId, "paused_gate");
     // The driver has released its pin at the pause, so the re-kick claims a fresh lease — and
@@ -290,11 +291,11 @@ describe("F2 — a pin site that fails leaves no bookkeeping behind", () => {
   it("a refused fanout pin does not burn the epoch key that lets the fanout be scheduled", async () => {
     const stateRoot = await tempRoot("stratum-f2-fanout-");
     let dispatched = 0;
-    const engine = tokenEchoingEngine(new StratumEngine({
+    const engine = tokenEchoingEngine(inProject(new StratumEngine({
       stateRoot,
       evaluator: createEvaluator(),
       connector: async ({ prompt }) => { if (prompt.startsWith("fan ")) dispatched += 1; return { output: { value: prompt } }; },
-    }));
+    })));
     const planned = await engine.plan(fanoutSpec, { name: "Ada" });
     await blockLeaseWrites(stateRoot, planned.runId);
 

@@ -96,7 +96,8 @@ function defaultEngine(stateRoot?: string): StratumEngine {
   const judge = backend === "openai"
     ? (predicate: Parameters<typeof evaluateJudged>[0], context: Parameters<typeof evaluateJudged>[1]) => evaluateJudged(predicate, context)
     : backend === "codex"
-      ? (predicate: Parameters<typeof evaluateJudged>[0], context: Parameters<typeof evaluateJudged>[1]) => evaluateJudgedViaCodex(predicate, context)
+      ? (predicate: Parameters<typeof evaluateJudged>[0], context: Parameters<typeof evaluateJudged>[1], options?: { workspaceRoot?: string }) =>
+        evaluateJudgedViaCodex(predicate, context, options?.workspaceRoot !== undefined ? { cwd: options.workspaceRoot } : {})
       : createFixtureJudge();
   const resolvedRoot = stateRoot ?? process.env.STRATUM_STATE_ROOT;
   return new StratumEngine({
@@ -601,7 +602,7 @@ export async function createMcpServer(dependencies: McpDependencies = {}): Promi
     tools: Object.entries(surface.tools).map(([name, definition]) => ({
       name,
       description: definition.description ?? `Stratum ${name.slice("stratum_".length)}`,
-      inputSchema: jsonSchema(definition.request),
+      inputSchema: withNotes(jsonSchema(definition.request), definition.request_notes),
     })),
   }));
   const heartbeatMs = dependencies.heartbeatMs ?? 15_000;
@@ -712,6 +713,11 @@ function checkpointErrorEnvelope(error: CheckpointOperationError): { status: "er
 function jsonSchema(shape: Record<string, unknown>): Record<string, unknown> {
   validateShape(shape, "schema");
   return schemaForValidated(shape);
+}
+function withNotes(schema: Record<string, unknown>, notes: Record<string, string> = {}): Record<string, unknown> {
+  const properties = { ...(schema.properties as Record<string, Record<string, unknown>>) };
+  for (const [field, description] of Object.entries(notes)) properties[field] = { ...properties[field], description };
+  return { ...schema, properties };
 }
 export function schemaFor(shape: unknown): Record<string, unknown> {
   validateShape(shape, "schema");

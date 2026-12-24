@@ -126,6 +126,9 @@
       }
     },
     "stratum_plan": {
+      "request_notes": {
+        "workspaceRoot": "The project folder this run belongs to, as a full path. Commands, checks on files and the agents Stratum starts all run there. Always give it: a spec with a command step (evaluate) is refused without it."
+      },
       "request": {
         "spec": "object",
         "input": "object",
@@ -880,6 +883,9 @@
       }
     },
     "stratum_flow_run_bg": {
+      "request_notes": {
+        "workspaceRoot": "The project folder this run belongs to, as a full path. The agents, commands and checks on files all run there. Always give it: a background run that starts an agent or a command is refused without it."
+      },
       "request": {
         "spec": "object",
         "input": "object",

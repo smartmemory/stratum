@@ -12,6 +12,7 @@ import { StateStore } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { assertToolResponse } from "../../src/mcp/contracts.js";
 import { createToolDispatcher, type ToolDispatcher } from "../../src/mcp/server.js";
+import { inProject } from "../helpers/in_project.js";
 
 // Blueprint §6: the compose team-build abort in miniature, against the REAL engine over a temp
 // state root with a REAL child process. This is the single test that would catch a regression
@@ -108,7 +109,7 @@ async function waitForRecordedGroup(registryRoot: string, flowRunId: string): Pr
 }
 
 function engineOver(stateRoot: string, connector?: EngineConnector): StratumEngine {
-  return new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...(connector !== undefined ? { connector } : {}) });
+  return inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...(connector !== undefined ? { connector } : {}) }));
 }
 
 function dispatcherOver(engine: StratumEngine, registryRoot: string, agent?: typeof runAgent): ToolDispatcher {

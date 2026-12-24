@@ -8,6 +8,7 @@ import { StratumEngine, type EngineConnector } from "../../src/engine/engine.js"
 import type { StateStore } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { validateSpec } from "../../src/ir/validate.js";
+import { inProject } from "../helpers/in_project.js";
 import { tokenEchoingEngine } from "../helpers/token_echoing_engine.js";
 
 const roots: string[] = [];
@@ -23,7 +24,7 @@ async function v1(name: string): Promise<unknown> {
 async function engine() {
   const root = await mkdtemp(join(tmpdir(), "stratum-p6-parity-")); roots.push(root);
   const connector: EngineConnector = async ({ prompt }) => ({ output: { value: prompt } });
-  return tokenEchoingEngine(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector }));
+  return tokenEchoingEngine(inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector })));
 }
 
 async function waitForTerminal(subject: StratumEngine, runId: string) {

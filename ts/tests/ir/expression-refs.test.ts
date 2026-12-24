@@ -8,6 +8,7 @@ import { StateStore } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { validateSpec } from "../../src/ir/validate.js";
 import { tokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
@@ -99,7 +100,7 @@ describe("plan, background start and runs on their way", () => {
   const subject = async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-expr-refs-"));
     roots.push(root);
-    return { root, engine: tokenEchoingEngine(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) };
+    return { root, engine: tokenEchoingEngine(inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }))) };
   };
 
   it("refuse the mistake before a run exists", async () => {

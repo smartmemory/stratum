@@ -7,6 +7,7 @@ import { SpecValidationError, StratumEngine, type BgStatus, type EngineConnector
 import { StateStore } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { tokenEchoingEngine, type TokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
@@ -19,7 +20,7 @@ async function fixture(name: string): Promise<unknown> {
 async function subject(connector: EngineConnector, judge?: JudgeRunner): Promise<TokenEchoingEngine> {
   const root = await mkdtemp(join(tmpdir(), "stratum-flow-bg-"));
   roots.push(root);
-  return tokenEchoingEngine(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector, ...(judge ? { judge } : {}) }));
+  return tokenEchoingEngine(inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector, ...(judge ? { judge } : {}) })));
 }
 
 // S3: token-fencing assertions must run against the RAW engine — never through the
@@ -27,7 +28,7 @@ async function subject(connector: EngineConnector, judge?: JudgeRunner): Promise
 async function rawSubject(connector: EngineConnector): Promise<StratumEngine> {
   const root = await mkdtemp(join(tmpdir(), "stratum-flow-bg-"));
   roots.push(root);
-  return new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector });
+  return inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector }));
 }
 
 async function waitForBg(engine: StratumEngine, runId: string, status: BgStatus) {

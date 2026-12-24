@@ -13,6 +13,7 @@ import { harvestStepId, LESSONS_HEADING } from "../../src/learn/deliver.js";
 import { harvest } from "../../src/learn/harvest.js";
 import { appendLifecycle } from "../../src/learn/lifecycle.js";
 import { tokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 // Real guard ledger + filesystem round trips; slow under machine load, not in logic.
 vi.setConfig({ testTimeout: 20_000 });
@@ -81,10 +82,10 @@ interface Subject {
 
 function subject(storeRoot: string, reply: () => unknown): Subject {
   const prompts: string[] = [];
-  const engine = tokenEchoingEngine(new StratumEngine({
+  const engine = tokenEchoingEngine(inProject(new StratumEngine({
     stateRoot: storeRoot, evaluator: createEvaluator(),
     connector: async ({ prompt }) => { prompts.push(prompt); return { output: reply() }; },
-  }));
+  })));
   return { engine, store: new StateStore(storeRoot), prompts };
 }
 

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { StratumEngine, evaluatorResultSchema, type Evaluator } from "../../src/engine/engine.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { validateSpec } from "../../src/ir/validate.js";
+import { inProject } from "../helpers/in_project.js";
 
 // The expression evaluator (unrelated to the S1 external "evaluate" step) only
 // needs to render `${input.goal}` into the runner input for these tests.
@@ -22,7 +23,7 @@ afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root,
 async function createEngine(extra: Record<string, unknown> = {}) {
   const root = await mkdtemp(join(tmpdir(), "stratum-eval-"));
   roots.push(root);
-  return new StratumEngine({ stateRoot: root, evaluator, connector: async () => { throw new Error("unexpected agent dispatch in evaluator test"); }, ...extra } as ConstructorParameters<typeof StratumEngine>[0]);
+  return inProject(new StratumEngine({ stateRoot: root, evaluator, connector: async () => { throw new Error("unexpected agent dispatch in evaluator test"); }, ...extra } as ConstructorParameters<typeof StratumEngine>[0]));
 }
 
 // Single evaluate step whose output IS the flow output, validated against the
@@ -60,7 +61,7 @@ describe("S1 evaluate step", () => {
       output: { status: "open", children: ["g1", "g2"], reason: "two subgoals remain" },
     });
     // The declared command, rendered input, and timeout reach the runner.
-    expect(calls).toEqual([{ invocation: { command: "lean-probe", input: "prove P", timeoutMs: 5000 }, context: {} }]);
+    expect(calls).toEqual([{ invocation: { command: "lean-probe", input: "prove P", timeoutMs: 5000 }, context: { workspaceRoot: roots.at(-1) } }]);
   });
 
   it("fails closed with a distinct reason when no evaluate runner is configured", async () => {

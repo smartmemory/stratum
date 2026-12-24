@@ -6,6 +6,7 @@ import { StratumEngine } from "../../src/engine/engine.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { assertToolResponse } from "../../src/mcp/contracts.js";
 import { createToolDispatcher } from "../../src/mcp/server.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
@@ -14,11 +15,11 @@ describe("STRAT-TS-FLOW-BG MCP tools", () => {
   it("round-trips run_bg through bg_poll to a contract-valid terminal response", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-flow-bg-mcp-"));
     roots.push(root);
-    const engine = new StratumEngine({
+    const engine = inProject(new StratumEngine({
       stateRoot: root,
       evaluator: createEvaluator(),
       connector: async ({ prompt }) => ({ output: { value: prompt } }),
-    });
+    }));
     const dispatcher = createToolDispatcher({ engine });
     const started = await dispatcher.call("stratum_flow_run_bg", { spec: simpleFlow, input: { name: "Ada" } });
     await assertToolResponse("stratum_flow_run_bg", started);
@@ -37,11 +38,11 @@ describe("STRAT-TS-FLOW-BG MCP tools", () => {
   it("adds pendingGates while retaining gateStepId for paused-gate readers", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-flow-bg-mcp-"));
     roots.push(root);
-    const engine = new StratumEngine({
+    const engine = inProject(new StratumEngine({
       stateRoot: root,
       evaluator: createEvaluator(),
       connector: async ({ prompt }) => ({ output: { value: prompt } }),
-    });
+    }));
     const dispatcher = createToolDispatcher({ engine });
     const started = await dispatcher.call("stratum_flow_run_bg", { spec: gateFlow, input: { name: "Ada" } });
 

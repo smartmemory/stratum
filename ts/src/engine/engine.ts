@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -69,6 +69,8 @@ export interface JudgedOutcome {
 export type JudgeRunner = (
   predicate: { statement: string; stakes?: "cheap" | "default" | "paranoid" },
   context: { result: unknown; input: unknown },
+  /** Where the judged run belongs: a judge that starts a program starts it there. */
+  options?: { workspaceRoot?: string },
 ) => Promise<JudgedOutcome>;
 
 /**
@@ -348,6 +350,42 @@ export class CheckpointOperationError extends Error {
   }
 }
 
+/** Why a program cannot be started for this run, in words a person can act on; undefined when it can. */
+async function projectProblem(root: string | undefined): Promise<string | undefined> {
+  if (root === undefined) return "this run has no project folder. Plan it again with the project folder as workspaceRoot";
+  try {
+    if ((await stat(root)).isDirectory()) return undefined;
+  } catch { /* said below */ }
+  return `project folder ${root} is not there`;
+}
+
+/** Steps the engine itself runs in the project folder: commands, the agents of a fan-out and, in a background run,
+ *  every agent. Without a folder they would run wherever the server stands. `open` narrows the entry flow's steps. */
+function projectBoundSteps(spec: Specification, background: boolean, open: (step: Step) => boolean = () => true): ValidationError[] {
+  const found: ValidationError[] = [];
+  const visit = (name: string, seen: readonly string[], keep: (step: Step) => boolean): void => {
+    const flow = spec.flows[name];
+    if (!flow || typeof flow === "string" || seen.includes(name)) return;
+    for (const [index, step] of flow.steps.entries()) {
+      if (!keep(step)) continue;
+      const what = step.evaluate !== undefined ? "runs a command"
+        : step.fanout !== undefined && step.fanout.dispatch !== "consumer" ? "starts agents"
+        : background && step.do !== undefined ? "starts an agent"
+        : undefined;
+      if (what !== undefined) {
+        found.push({
+          code: "PROJECT_REQUIRED",
+          path: `flows.${name}.steps[${index}]`,
+          message: `step '${step.id}' ${what} in the project folder, and this run has none. Give the project folder as workspaceRoot`,
+        });
+      }
+      if (step.run !== undefined) visit(step.run, [...seen, name], () => true);
+    }
+  };
+  visit(spec.flows.entry, [], open);
+  return found.filter((error, index) => found.findIndex((other) => other.path === error.path) === index);
+}
+
 export class SpecValidationError extends Error {
   readonly errors: ValidationError[];
 
@@ -561,6 +599,10 @@ export class StratumEngine {
   }
 
   async plan(specInput: unknown, input: unknown, options: PlanOptions = {}): Promise<RevisionedEngineResponse> {
+    return this.planRun(specInput, input, options, false);
+  }
+
+  private async planRun(specInput: unknown, input: unknown, options: PlanOptions, background: boolean): Promise<RevisionedEngineResponse> {
     const validation = validateSpec(specInput);
     if (!validation.ok) throw new SpecValidationError(validation.errors);
     let effectiveSpec = validation.value;
@@ -596,6 +638,10 @@ export class StratumEngine {
     }
     const flow = effectiveSpec.flows[flowName];
     if (!flow) throw new Error("entry flow missing after validation");
+    if (options.workspaceRoot === undefined) {
+      const homeless = projectBoundSteps(effectiveSpec, background);
+      if (homeless.length > 0) throw new SpecValidationError(homeless);
+    }
     const steps: Record<string, StepState> = Object.create(null);
     for (const step of flow.steps) steps[step.id] = { status: "pending", attempts: [], spent: {} };
     const run: PersistedRun = {
@@ -631,7 +677,7 @@ export class StratumEngine {
         }]);
       }
     }
-    const first = await this.plan(validation.value, input, options);
+    const first = await this.planRun(validation.value, input, options, true);
     await this.hooks.beforePin?.(first.runId);
     // ONE locked transaction: load, mark, claim the lease, pin, launch. Splitting it — as this
     // did, pinning after the lock was released — leaves a window in which the run is loaded,
@@ -1408,6 +1454,9 @@ export class StratumEngine {
       // `carry_revise_unresolved` before any mutation if one has no value.
       carryWrites = this.resolveCarryOnRevise(scope, step.id, gateToken);
     }
+    // What follows this decision may start a program in the project folder. A folder that is gone is said now, so
+    // the same decision can be made again once it is back.
+    if (target !== null || decision === "approve") await this.assertProjectForGate(run, validated.value, decision);
     // ---- END PREFLIGHT; EVERYTHING BELOW MUTATES ----------------------------
 
     delete state.gateToken;
@@ -1453,6 +1502,15 @@ export class StratumEngine {
     }
     await this.persist(run);
     return this.advance(run, validated.value, validated.contracts, scope);
+  }
+
+  private async assertProjectForGate(run: PersistedRun, spec: Specification, decision: "approve" | "revise" | "kill"): Promise<void> {
+    // An old run without a project is not held here: its gate could never be approved. The step itself refuses.
+    if (run.workspaceRoot === undefined) return;
+    const open = (step: Step): boolean => decision === "revise" || !terminal(run.steps[step.id]?.status ?? "pending");
+    if (projectBoundSteps(spec, run.bgDriven === true, open).length === 0) return;
+    const problem = await projectProblem(run.workspaceRoot);
+    if (problem !== undefined) throw new Error(problem);
   }
 
   private async completeTerminalGate(run: PersistedRun, flow: Flow, contracts: Record<string, z.ZodObject<z.ZodRawShape, "strict">>): Promise<EngineResponse> {
@@ -1503,6 +1561,8 @@ export class StratumEngine {
           const results = await Promise.all(steps.map(async (step) => {
             let result: StepResult;
             try {
+              const homeless = await projectProblem(run.workspaceRoot);
+              if (homeless !== undefined) throw new Error(`the agent was not started: ${homeless}`);
               result = await this.connector({
                 agent: step.agent,
                 prompt: step.do,
@@ -1857,12 +1917,19 @@ export class StratumEngine {
             changed = true;
             break;
           }
-          // A gate may resume in a different process. Keep the original working directory.
+          // A gate may resume in a different process. Keep the original working directory, and never fall back to
+          // the folder this process happens to stand in: the verdict would be about the wrong files.
+          const homeless = await projectProblem(run.workspaceRoot);
+          if (homeless !== undefined) {
+            await evalFail(`evaluate: the command was not started: ${homeless}`);
+            changed = true;
+            break;
+          }
           let rawOutcome: unknown;
           try {
             rawOutcome = await this.evaluateRunner(
               { command: evaluate.command, input, timeoutMs: evaluate.timeout_ms },
-              run.workspaceRoot === undefined ? {} : { workspaceRoot: run.workspaceRoot },
+              { workspaceRoot: run.workspaceRoot! },
             );
           } catch (error) {
             await evalFail(`evaluate: runner threw: ${message(error)}`);
@@ -2349,6 +2416,8 @@ export class StratumEngine {
           // may already have been cancelled.
           let outcome: { ok: true; result: StepResult } | { ok: false; error: unknown };
           try {
+            const homeless = await projectProblem(cwd);
+            if (homeless !== undefined) throw new Error(`the agent was not started: ${homeless}`);
             outcome = { ok: true, result: await this.connector({
               agent: stage.agent ?? "claude", prompt, ...(cwd !== undefined ? { cwd } : {}), attempt,
               ...(admission.previousFailure ? { previousFailure: admission.previousFailure } : {}),
@@ -2646,7 +2715,7 @@ export class StratumEngine {
           failureReason = "judged predicate requires a configured judge runner";
         } else {
           try {
-            const raw = (await this.judge(predicate.judged, { result: output, input: scope.input })) as
+            const raw = (await this.judge(predicate.judged, { result: output, input: scope.input }, run.workspaceRoot === undefined ? {} : { workspaceRoot: run.workspaceRoot })) as
               | { holds?: unknown; reason?: unknown; stakes?: unknown; model?: unknown; usage?: unknown }
               | null
               | undefined;

@@ -9,6 +9,7 @@ import { StateStore } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { LearnEgress, type LearnEgressFetch, type LearnEgressRuntimeOptions } from "../../src/learn/smartmemory_egress.js";
 import { tokenEchoingEngine, type TokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 const engines: StratumEngine[] = [];
@@ -84,7 +85,7 @@ async function subject(options: {
 } = {}): Promise<{ root: string; store: StateStore; engine: TokenEchoingEngine }> {
   const root = options.root ?? await mkdtemp(join(tmpdir(), "stratum-learn-egress-"));
   if (!roots.includes(root)) roots.push(root);
-  const engine = new StratumEngine({
+  const engine = inProject(new StratumEngine({
     stateRoot: root,
     evaluator: createEvaluator(),
     ...(options.connector ? { connector: options.connector } : {}),
@@ -95,7 +96,7 @@ async function subject(options: {
       random: () => 0,
       ...options.runtime,
     },
-  });
+  }));
   engines.push(engine);
   return { root, store: new StateStore(root), engine: tokenEchoingEngine(engine) };
 }

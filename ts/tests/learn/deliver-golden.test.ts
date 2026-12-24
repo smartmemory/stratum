@@ -11,6 +11,7 @@ import { readJournal } from "../../src/learn/apply.js";
 import { readCandidates, type PatchCandidate } from "../../src/learn/candidate.js";
 import { LESSONS_HEADING } from "../../src/learn/deliver.js";
 import { canonicalWorkspace } from "../../src/learn/workspace.js";
+import { inProject } from "../helpers/in_project.js";
 
 /**
  * DELIVER-1 D7 stratum golden: failures → automatic staging → CLI apply → the next run's
@@ -70,10 +71,10 @@ async function golden(reply?: (request: { prompt: string; attempt: number }) => 
   await writeFile(join(ws, "stratum.toml"), "[learn]\ninline = true\n");
   const prompts: Golden["prompts"] = [];
   const policy = reply ?? (({ prompt, attempt }) => ({ outcome: attempt === 1 && !prompt.includes(GUIDED) ? "done" : "complete" }));
-  const engine = new StratumEngine({
+  const engine = inProject(new StratumEngine({
     stateRoot: store, evaluator: createEvaluator(),
     connector: async ({ prompt, attempt }) => { prompts.push({ prompt, attempt }); return { output: policy({ prompt, attempt }) }; },
-  });
+  }));
   const run: Golden["run"] = async (body = spec()) => {
     const before = prompts.length;
     const { runId } = await engine.flowRunBg(body, {}, { workspaceRoot: ws });

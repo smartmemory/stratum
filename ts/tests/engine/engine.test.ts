@@ -438,7 +438,7 @@ describe("P1 table-driven error harness", () => {
       evaluator: { evaluate: () => true, evaluatePredicate: () => { throw new Error("evaluator exploded"); } },
     });
     const planned = await throwing.engine.plan(flow(
-      [{ id: "finish", do: "work", out: "Result", attempts: 1, ensure: [{ expr: "x" }] }],
+      [{ id: "finish", do: "work", out: "Result", attempts: 1, ensure: [{ expr: "true" }] }],
     ), { name: "x" });
     if (planned.status !== "ready") throw new Error("expected ready");
     const done = await throwing.engine.stepDone(planned.runId, "finish", { output: { value: "v" } });
@@ -448,7 +448,7 @@ describe("P1 table-driven error harness", () => {
       evaluator: { evaluate: () => true, evaluatePredicate: () => ({ holds: 1, reason: 2 }) as never },
     });
     const planned2 = await malformed.engine.plan(flow(
-      [{ id: "finish", do: "work", out: "Result", attempts: 1, ensure: [{ expr: "x" }] }],
+      [{ id: "finish", do: "work", out: "Result", attempts: 1, ensure: [{ expr: "true" }] }],
     ), { name: "x" });
     if (planned2.status !== "ready") throw new Error("expected ready");
     const done2 = await malformed.engine.stepDone(planned2.runId, "finish", { output: { value: "v" } });
@@ -460,7 +460,7 @@ describe("P1 table-driven error harness", () => {
       evaluator: { evaluate: () => true, evaluatePredicate: () => { throw Object.create(null); } },
     });
     const planned = await hostile.engine.plan(flow(
-      [{ id: "finish", do: "work", out: "Result", attempts: 1, ensure: [{ expr: "x" }] }],
+      [{ id: "finish", do: "work", out: "Result", attempts: 1, ensure: [{ expr: "true" }] }],
     ), { name: "x" });
     if (planned.status !== "ready") throw new Error("expected ready");
     const done = await hostile.engine.stepDone(planned.runId, "finish", { output: { value: "v" } });

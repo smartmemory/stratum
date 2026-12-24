@@ -18,6 +18,7 @@ import { createEvaluator } from "../../src/eval/expr.js";
 import { assertToolRequest, assertToolResponse, mcpSurface } from "../../src/mcp/contracts.js";
 import { createMcpServer, type McpDependencies, type ToolName } from "../../src/mcp/server.js";
 import { main } from "../../src/cli/stratum.js";
+import { inProject } from "../helpers/in_project.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -63,19 +64,24 @@ describe("P5 frozen MCP surface", () => {
         expect(listed.tools.find((tool) => tool.name === name)?.description)
           .toContain("state-only; no files are touched; the caller owns file-level undo.");
       }
+      for (const name of ["stratum_plan", "stratum_flow_run_bg"]) {
+        const schema = listed.tools.find((tool) => tool.name === name)?.inputSchema as { properties: Record<string, unknown>; required?: string[] };
+        expect(schema.properties.workspaceRoot).toEqual({ type: "string", description: expect.stringContaining("project folder this run belongs to") });
+        expect(schema.required).not.toContain("workspaceRoot");
+      }
     } finally { await pair.close(); }
   });
 
   it("validates real engine, registry, and connector responses against every frozen status shape", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-real-")); roots.push(root);
     const registryRoot = join(root, "agent_runs");
-    const e = new StratumEngine({
+    const e = inProject(new StratumEngine({
       stateRoot: root, evaluator: createEvaluator(), connector: async ({ prompt }) => {
         if (prompt === "bg slow") await new Promise((resolve) => setTimeout(resolve, 50));
         return { output: { value: prompt } };
       },
       judge: async () => ({ holds: true, reason: "ok", stakes: "cheap", model: "p5-judge", usage: { tokens: 2, usd: 0 } }),
-    });
+    }));
     const pair = await connected({
       engine: e,
       // This is the same final command-boundary seam used by background.test.ts,
@@ -270,7 +276,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("fences step_done with the ready entry's dispatch token across revision", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-token-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     try {
       const reviseFlow = { version: 1, contracts: { Result: { value: "string" } }, flows: { entry: "main", main: {
         input: { name: "string" }, output: { from: "${build.output}", contract: "Result" }, max_rounds: 1,
@@ -296,7 +302,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("surfaces structured spec validation errors instead of a bare internal error", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-spec-errors-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     try {
       expect((await mcpSurface()).errors.spec_validation_failed).toEqual({
         data: { code: "string", errors: { $array: { code: "string", path: "string", message: "string" } } },
@@ -317,7 +323,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("pumps consumer fanout over MCP with descriptor tokens, metadata boundaries, and a typed bg rejection", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-consumer-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     const spec = {
       version: 1, contracts: { Result: { value: "string" } }, flows: { entry: "main", main: {
         input: { items: "string[]" }, output: { from: "${fan.output[0]}", contract: "Result" },
@@ -380,7 +386,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("forwards ordinary dispatch and gate tokens over MCP without leaking revision metadata", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-token-wire-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     const spec = {
       version: 1, contracts: { Result: { value: "string" } }, flows: { entry: "main", main: {
         input: { name: "string" }, output: { from: "${finish.output}", contract: "Result" }, max_rounds: 2,
@@ -436,7 +442,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("runs plan, stepDone, completed, and gate flows through an SDK client", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-mcp-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     try {
       const planned = response(await pair.client.callTool({ name: "stratum_plan", arguments: { spec: simpleFlow, input: { name: "x" } } }));
       expect(planned.status).toBe("ready");
@@ -476,7 +482,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("T-S04-3: audit exposes carry with provenance through the real MCP surface", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-carry-audit-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     const carrySpec = {
       version: 1,
       contracts: {
@@ -539,7 +545,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("T-S04-5: an input-sourced carry_updated event carries no stepId", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-carry-input-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     const spec = {
       version: 1, contracts: { Result: { value: "string" } }, flows: { entry: "main", main: {
         input: { tasks: "string[]" },
@@ -564,7 +570,7 @@ describe("P5 frozen MCP surface", () => {
 
   it("T-S04-6: descriptor item reaches the consumer through every ready-bearing tool", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-carry-item-tools-")); roots.push(root);
-    const pair = await connected({ engine: new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }) });
+    const pair = await connected({ engine: inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })) });
     const spec = {
       version: 1, contracts: { Result: { value: "string" } }, flows: { entry: "main", main: {
         input: { items: "string[]" }, output: { from: "${fan.output[0]}", contract: "Result" },
@@ -642,7 +648,7 @@ describe("P5 stratum watch", () => {
 
   it("streams persisted flow-spine events and filters by frozen kind", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p5-flow-watch-")); roots.push(root);
-    const engine = new StratumEngine({ stateRoot: root, evaluator: createEvaluator() });
+    const engine = inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }));
     const planned = await engine.plan(simpleFlow, { name: "x" });
     if (planned.status !== "ready") throw new Error("expected ready flow");
     await engine.stepDone(planned.runId, "build", { output: { value: "done" } }, planned.ready[0]!.dispatchToken);

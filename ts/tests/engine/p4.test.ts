@@ -10,6 +10,7 @@ import type { AuditEvent } from "../../src/engine/state.js";
 import { assertEvent, assertShape, type Shape } from "../../src/mcp/contracts.js";
 import { tokenEchoingEngine, type TokenEchoingEngine } from "../helpers/token_echoing_engine.js";
 import { asUntypedCaller } from "../helpers/untyped_caller.js";
+import { inProject } from "../helpers/in_project.js";
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
@@ -22,7 +23,7 @@ async function engine(connector: EngineConnector | undefined, echoTokens: false)
 async function engine(connector?: EngineConnector, echoTokens = true): Promise<TokenEchoingEngine | StratumEngine> {
   const root = await mkdtemp(join(tmpdir(), "stratum-p4-"));
   roots.push(root);
-  const subject = new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), ...(connector ? { connector } : {}) });
+  const subject = inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), ...(connector ? { connector } : {}) }));
   return echoTokens ? tokenEchoingEngine(subject) : subject;
 }
 
@@ -226,7 +227,7 @@ describe("P4 fanout", () => {
     // admission transaction is serialised against this stepDone by the run lock
     // (STRAT-FLOW-CANCEL-FG S01-9), so it may land just after it — but it must land while
     // the connector is still blocked, which is what `releaseFanout` below still proves.
-    const observer = new StratumEngine({ stateRoot: (e as unknown as { store: { root: string } }).store.root, evaluator: createEvaluator(), connector });
+    const observer = inProject(new StratumEngine({ stateRoot: (e as unknown as { store: { root: string } }).store.root, evaluator: createEvaluator(), connector }));
     let observed = await observer.flowPoll(planned.runId, 0);
     for (let tick = 0; tick < 200 && !observed.events.some((event) => event.type === "fanout_item_dispatched"); tick += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -240,11 +241,11 @@ describe("P4 fanout", () => {
   it("keeps judged-ensure ledger debits visible per fanout item", async () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-p4-fanout-judged-"));
     roots.push(root);
-    const e = new StratumEngine({
+    const e = inProject(new StratumEngine({
       stateRoot: root, evaluator: createEvaluator(),
       connector: async ({ prompt }) => ({ output: { value: prompt } }),
       judge: async () => ({ holds: true, reason: "fine", stakes: "cheap", model: "fake-judge", usage: { tokens: 7, usd: 0.02 } }),
-    });
+    }));
     const spec = {
       version: 1, contracts: { Result: resultContract }, flows: { entry: "main", main: {
         input: { items: "string[]", name: "string" }, output: { from: "${finish.output}", contract: "Result" },
@@ -294,7 +295,7 @@ describe("P4 fanout", () => {
     const terminal = await waitForTerminal(e, planned.runId);
     expect(terminal).toMatchObject({ status: "completed", output: { value: "done" } });
     expect(peak).toBeLessThanOrEqual(2);
-    const fresh = new StratumEngine({
+    const fresh = inProject(new StratumEngine({
       stateRoot: (e as unknown as { store: { root: string } }).store.root,
       evaluator: createEvaluator(),
       connector,
@@ -303,7 +304,7 @@ describe("P4 fanout", () => {
       // owner or by the token this engine itself holds (F1); "same pid and start time" is no
       // longer read as ownership, because every engine in one process satisfies it.
       lockOptions: { identity: async () => "dead" as const },
-    });
+    }));
     const poll = await fresh.flowPoll(planned.runId, 1);
     expect(poll.nextCursor).toBeGreaterThan(1);
     expect(poll.events.map((event) => event.type)).toEqual(expect.arrayContaining(["fanout_item_ready", "fanout_item_dispatched", "fanout_attempt_result", "fanout_ledger_debit"]));
@@ -372,7 +373,7 @@ describe("P4 fanout", () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     blockSecondItem = false;
-    const fresh = new StratumEngine({
+    const fresh = inProject(new StratumEngine({
       stateRoot: (e as unknown as { store: { root: string } }).store.root,
       evaluator: createEvaluator(),
       connector,
@@ -381,7 +382,7 @@ describe("P4 fanout", () => {
       // owner or by the token this engine itself holds (F1); "same pid and start time" is no
       // longer read as ownership, because every engine in one process satisfies it.
       lockOptions: { identity: async () => "dead" as const },
-    });
+    }));
     await fresh.resume(planned.runId);
     expect(await waitForTerminal(fresh, planned.runId)).toMatchObject({ status: "completed", output: { value: "done" } });
     // Item a ran exactly once across both engine lifetimes.
@@ -433,13 +434,13 @@ describe("P4 fanout", () => {
       return { output: { value: prompt } };
     };
     const stateRoot = (first as unknown as { store: { root: string } }).store.root;
-    const fresh = new StratumEngine({ stateRoot, evaluator: createEvaluator(), connector,
+    const fresh = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator(), connector,
       // The process that planned this run is, in the fiction of this test, gone — and a same-
       // process fixture must now say so. A driver lease is reclaimed only from a provably DEAD
       // owner or by the token this engine itself holds (F1); "same pid and start time" is no
       // longer read as ownership, because every engine in one process satisfies it.
       lockOptions: { identity: async () => "dead" as const },
-    });
+    }));
     let terminal: Awaited<ReturnType<typeof waitForTerminal>>;
     try {
       await fresh.resume(planned.runId);
@@ -1166,10 +1167,10 @@ describe("P4 frozen contracts", () => {
     // Run D — judged ensure + a when-skipped step: judged/skipped.
     const dRoot = await mkdtemp(join(tmpdir(), "stratum-p4-judged-"));
     roots.push(dRoot);
-    const d = tokenEchoingEngine(new StratumEngine({
+    const d = tokenEchoingEngine(inProject(new StratumEngine({
       stateRoot: dRoot, evaluator: createEvaluator(),
       judge: async () => ({ holds: true, reason: "looks right", stakes: "cheap", model: "fake-judge", usage: { tokens: 5, usd: 0.01 } }),
-    }));
+    })));
     const dSpec = {
       version: 1, contracts: { Result: resultContract }, flows: { entry: "main", main: {
         input: { name: "string" }, output: { from: "${main.output}", contract: "Result" },

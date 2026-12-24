@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -353,5 +353,74 @@ describe("CLI query and gate compatibility", () => {
     // The gate is still awaiting round 2 — the stale decision changed nothing.
     const gates = await withStateRoot(root, () => captureMain(["query", "gates"]));
     expect(JSON.parse(gates.stdout)).toHaveLength(1);
+  });
+
+  const checked = { version: 1, contracts: { Check: { status: "string", children: "string[]", reason: "string" } } };
+  const approved = `printf '{"status":"closed","children":[],"reason":"ok"}'`;
+
+  it("lists and resolves a gate inside a sub workflow", async () => {
+    const { root, engine: subject } = await engine();
+    const planned = await subject.plan({
+      ...checked,
+      flows: {
+        entry: "main",
+        main: { input: {}, output: { from: "${wrap.output}", contract: "Check" }, steps: [{ id: "wrap", run: "inner", with: {} }] },
+        inner: {
+          input: {}, output: { from: "${check.output}", contract: "Check" }, max_rounds: 1,
+          steps: [
+            { id: "ask", gate: { on_approve: "check", on_revise: null, on_kill: null } },
+            { id: "check", after: ["ask"], evaluate: { command: approved, timeout_ms: 5000 }, out: "Check" },
+          ],
+        },
+      },
+    }, {}, { workspaceRoot: root });
+    const { flows, gates } = await withStateRoot(root, async () => ({
+      flows: await captureMain(["query", "flows"]), gates: await captureMain(["query", "gates"]),
+    }));
+    expect(JSON.parse(flows.stdout)).toMatchObject([{ status: "awaiting_gate" }]);
+    expect(JSON.parse(gates.stdout)).toMatchObject([{ flow_id: planned.runId, step_id: "wrap/ask", on_approve: "check" }]);
+
+    const token = await gateTokenFor(root, planned.runId, "wrap/ask");
+    const parent = await withStateRoot(root, () => captureMain(["gate", "approve", planned.runId, "wrap", "--token", token]));
+    expect(parent.code).toBe(2);
+    expect(JSON.parse(parent.stdout)).toMatchObject({ detail: "Expected gate step 'wrap/ask', got 'wrap'" });
+
+    const done = await withStateRoot(root, () => captureMain(["gate", "approve", planned.runId, "wrap/ask", "--token", token]));
+    expect(done).toMatchObject({ code: 0, stderr: "" });
+    expect(JSON.parse(done.stdout)).toMatchObject({ ok: true, step_id: "wrap/ask", outcome: "approve", result: "execute_step" });
+    const audit = await withStateRoot(root, () => captureMain(["query", "flows"]));
+    expect(JSON.parse(audit.stdout)).toMatchObject([{ status: "complete" }]);
+  });
+
+  it("tells by its exit code that the project folder is gone, or that the run failed after the approval", async () => {
+    const { root, engine: subject } = await engine();
+    const project = join(root, "..", `${root.split("/").at(-1)}-project`);
+    roots.push(project);
+    await mkdir(project);
+    const planned = await subject.plan({
+      ...checked,
+      flows: { entry: "main", main: {
+        input: {}, output: { from: "${check.output}", contract: "Check" },
+        steps: [
+          { id: "ask", gate: { on_approve: "check", on_revise: null, on_kill: null } },
+          { id: "check", after: ["ask"], evaluate: { command: "exit 3", timeout_ms: 5000 }, out: "Check" },
+        ],
+      } },
+    }, {}, { workspaceRoot: project });
+    const token = await gateTokenFor(root, planned.runId, "ask");
+    const approve = () => withStateRoot(root, () => captureMain(["gate", "approve", planned.runId, "ask", "--token", token]));
+
+    await rm(project, { recursive: true });
+    const gone = await approve();
+    expect(gone.code).toBe(1);
+    expect(JSON.parse(gone.stdout)).toEqual({ error: { code: "INVALID", message: `project folder ${project} is not there` } });
+
+    await mkdir(project);
+    const failed = await approve();
+    expect(failed.code).toBe(1);
+    expect(JSON.parse(failed.stdout)).toMatchObject({
+      ok: false, outcome: "approve", run_status: "failed",
+      error: { code: "RUN_FAILED", message: expect.stringContaining("The approval was taken, then the run failed: evaluate: command exited") },
+    });
   });
 });

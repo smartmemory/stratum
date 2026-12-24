@@ -6,6 +6,7 @@ import { StratumEngine, type EngineConnector, type EngineResponse } from "../../
 import { createEvaluator } from "../../src/eval/expr.js";
 import { StateStore, type PersistedRun, type StepState } from "../../src/engine/state.js";
 import { asUntypedCaller } from "../helpers/untyped_caller.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -16,7 +17,7 @@ async function subject(connector?: EngineConnector, root?: string) {
   const stateRoot = root ?? await mkdtemp(join(tmpdir(), "stratum-fencing-"));
   if (!root) roots.push(stateRoot);
   return {
-    engine: new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...(connector ? { connector } : {}) }),
+    engine: inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...(connector ? { connector } : {}) })),
     root: stateRoot,
     store: new StateStore(stateRoot),
   };

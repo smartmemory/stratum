@@ -7,6 +7,7 @@ import { StratumEngine, type BgStatus, type EngineConnector } from "../../src/en
 import { StateStore, type PersistedRun } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
 import { tokenEchoingEngine, type TokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
@@ -18,7 +19,7 @@ async function stateRoot(): Promise<string> {
 }
 
 function engine(root: string, connector: EngineConnector): TokenEchoingEngine {
-  return tokenEchoingEngine(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector }));
+  return tokenEchoingEngine(inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), connector })));
 }
 
 /** The engine that comes up AFTER a crash, where the previous driver is genuinely gone.
@@ -30,10 +31,10 @@ function engine(root: string, connector: EngineConnector): TokenEchoingEngine {
  *  the first engine's LIVE lease, and so would a second engine in a real server. The oracle
  *  states what the crash makes true, rather than leaving the fixture to rely on the hole. */
 function restartedEngine(root: string, connector: EngineConnector): TokenEchoingEngine {
-  return tokenEchoingEngine(new StratumEngine({
+  return tokenEchoingEngine(inProject(new StratumEngine({
     stateRoot: root, evaluator: createEvaluator(), connector,
     lockOptions: { identity: async () => "dead" },
-  }));
+  })));
 }
 
 async function fixture(name: string): Promise<unknown> {

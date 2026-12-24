@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { StratumEngine, type EngineConnector } from "../../src/engine/engine.js";
 import { createEvaluator } from "../../src/eval/expr.js";
+import { inProject } from "../helpers/in_project.js";
 
 describe("devin engine fan-out (fake connector only)", () => {
   it.each(["worktree", "none"] as const)("dispatches devin with the sandbox for isolation %s", async (isolation) => {
@@ -18,7 +19,7 @@ describe("devin engine fan-out (fake connector only)", () => {
       if (request.sandbox === "workspace-write") writeFileSync(join(request.cwd!, "target.txt"), "edited\n");
       return { output: "done" };
     };
-    const engine = new StratumEngine({ stateRoot, evaluator: createEvaluator(), connector });
+    const engine = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator(), connector }));
     let runId: string | undefined;
     try {
       git("init", "-q");

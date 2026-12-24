@@ -11,6 +11,8 @@ export interface McpSurface {
   errors: Record<string, { data: Shape }>;
   tools: Record<string, {
     description?: string;
+    /** What a request field is for, shown to the agent beside the field. */
+    request_notes?: Record<string, string>;
     request: Record<string, Shape>;
     responses: Record<string, Record<string, Shape>>;
     discriminator?: Record<string, string>;

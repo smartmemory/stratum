@@ -6,6 +6,7 @@ import { StratumEngine, SpecValidationError, type EngineConnector, type EngineRe
 import { createEvaluator } from "../../src/eval/expr.js";
 import { StateStore, type AuditEvent } from "../../src/engine/state.js";
 import { tokenEchoingEngine, type TokenEchoingEngine } from "../helpers/token_echoing_engine.js";
+import { inProject } from "../helpers/in_project.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -15,7 +16,7 @@ afterEach(async () => {
 async function subject(extra: Record<string, unknown> = {}, root?: string): Promise<{ engine: TokenEchoingEngine; raw: StratumEngine; store: StateStore; root: string }> {
   const stateRoot = root ?? await mkdtemp(join(tmpdir(), "stratum-carry-"));
   if (!root) roots.push(stateRoot);
-  const raw = new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...extra } as ConstructorParameters<typeof StratumEngine>[0]);
+  const raw = inProject(new StratumEngine({ stateRoot, evaluator: createEvaluator(), ...extra } as ConstructorParameters<typeof StratumEngine>[0]));
   return { engine: tokenEchoingEngine(raw), raw, store: new StateStore(stateRoot), root: stateRoot };
 }
 

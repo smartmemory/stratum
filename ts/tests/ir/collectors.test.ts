@@ -11,6 +11,7 @@ import { extractReferences } from "../../src/ir/refs.js";
 import type { Flow } from "../../src/ir/schema.js";
 import { tokenEchoingEngine } from "../helpers/token_echoing_engine.js";
 import { buildCarryExample } from "./fixtures.js";
+import { inProject } from "../helpers/in_project.js";
 
 // T-S01-13: the validator's referencesInStep and the engine's stringLeaves must collect the
 // same multiset of string leaves, tagged with the same `expression` flag, for every step — or
@@ -67,7 +68,7 @@ describe("reset-closure parity (resetClosure vs engine.resetFrom)", () => {
     const root = await mkdtemp(join(tmpdir(), "stratum-collectors-"));
     roots.push(root);
     return {
-      engine: tokenEchoingEngine(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() })),
+      engine: tokenEchoingEngine(inProject(new StratumEngine({ stateRoot: root, evaluator: createEvaluator() }))),
       store: new StateStore(root),
     };
   }
