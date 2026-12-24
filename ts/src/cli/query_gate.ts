@@ -35,13 +35,21 @@ function flowName(run: PersistedRun): string {
   return typeof run.flowName === "string" && run.flowName ? run.flowName : run.id;
 }
 
-function isKilled(run: Pick<PersistedRun, "status" | "failure" | "spec" | "flowName">): boolean {
-  if (run.status !== "failed" || run.failure?.attempt !== 0) return false;
+function isKilled(run: Pick<PersistedRun, "status" | "failure" | "steps" | "spec" | "flowName">): boolean {
+  const reason = run.failure?.reason;
+  if (run.status !== "failed" || typeof reason !== "string") return false;
   // A gate kill is only derivable from a spec the REAL validator accepts — a
   // malformed spec carrying a fake gate must not spoof "killed".
   if (!validateSpec(run.spec, { expressions: "skip" }).ok) return false;
   const flow = flowFor(run);
-  return flow?.steps.some((step) => step.gate !== undefined && run.failure?.reason === `gate ${step.id} killed flow`) ?? false;
+  return flow?.steps.some((step) => {
+    if (step.gate !== undefined) return run.failure?.attempt === 0 && reason === `gate ${step.id} killed flow`;
+    // A gate inside a sub workflow ends it as a failed attempt of the step that runs it.
+    if (step.run === undefined) return false;
+    const inner = run.steps[step.id]?.sub?.steps;
+    return flowFor({ spec: run.spec, flowName: step.run })?.steps.some((gate) =>
+      gate.gate !== undefined && inner?.[gate.id]?.status === "succeeded" && reason === `gate ${step.id}/${gate.id} killed flow`) ?? false;
+  }) ?? false;
 }
 
 /** Project TS persistence terms into the Python CLI vocabulary consumed by compose. */

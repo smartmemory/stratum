@@ -41,6 +41,16 @@ describe("projection (server/project.mjs)", () => {
     expect(displayStatus(persistedRun({ status, failure, steps }))).toBe(expected);
   });
 
+  it("a kill at a gate inside a sub workflow is killed, any other end of it is failed", () => {
+    const base = persistedRun() as { spec: { flows: Record<string, unknown> }; steps: Record<string, unknown> };
+    const ended = (reason: string) => displayStatus(persistedRun({
+      status: "failed", failure: { attempt: 1, reason }, flowName: "outer",
+      spec: { ...base.spec, flows: { ...base.spec.flows, outer: { steps: [{ id: "wrap", run: "review" }] } } },
+      steps: { wrap: { status: "failed", attempts: [], spent: {}, sub: { input: {}, steps: { ...base.steps, approve: { status: "succeeded", attempts: [] } } } } },
+    }));
+    expect([ended("gate wrap/approve killed flow"), ended("gate wrap/nope killed flow"), ended("gate revision rounds exhausted")]).toEqual(["killed", "failed", "failed"]);
+  });
+
   // name | run | now | expected stale
   const T0 = Date.parse("2026-10-30T01:00:07Z");
   const pending = { approve: { status: "pending", attempts: [] } };
@@ -143,11 +153,12 @@ describe("whose run it is, and runs that cannot be read (server/handler.mjs)", (
   /** A handler over real files and a CLI stand-in that answers one waiting gate per run. */
   const start = async (options: { allowed?: boolean; projectRoot?: boolean } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), "stratum-ui-project-"));
-    writeFileSync(join(dir, "run-mine.json"), JSON.stringify(persistedRun({ id: "run-mine", workspaceRoot: ROOT })));
+    writeFileSync(join(dir, "run-mine.json"), JSON.stringify(persistedRun({ id: "run-mine", workspaceRoot: ROOT, input: { folder: ROOT + "/src" } })));
     writeFileSync(join(dir, "run-old.json"), JSON.stringify(persistedRun({ id: "run-old" })));
     const bin = join(dir, "stratum.cjs");
     const row = (id: string) => ({ flow_id: id, flow_name: "review", step_id: "approve", on_approve: null, on_revise: "draft", on_kill: null, gate_token: "t" });
-    writeFileSync(bin, "process.stdout.write(" + JSON.stringify(JSON.stringify([row("run-mine"), row("run-old")])) + ")");
+    const gone = JSON.stringify({ error: { code: "INVALID", message: "project folder " + ROOT + " is not there" } });
+    writeFileSync(bin, "if (process.argv[2] === 'gate') { process.stdout.write(" + JSON.stringify(gone) + "); process.exitCode = 1; } else process.stdout.write(" + JSON.stringify(JSON.stringify([row("run-mine"), row("run-old")])) + ")");
     let handler: { (req: unknown, res: unknown): Promise<void>; close(): void };
     const server = createServer((req, res) => void handler(req, res));
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -163,7 +174,10 @@ describe("whose run it is, and runs that cannot be read (server/handler.mjs)", (
       stop.abort();
       return JSON.parse(text.slice(text.indexOf("data: ") + 6).split("\n")[0]!);
     };
-    return { dir, get, live };
+    const approve = async (id: string) => (await fetch("http://" + host + "/api/gates/" + id + "/approve/approve", {
+      method: "POST", body: JSON.stringify({ gateToken: "t" }), headers: { "content-type": "application/json" },
+    })).json();
+    return { dir, get, live, approve };
   };
 
   /** `project` of the same run in the list, the run itself, the live stream and the gates. */
@@ -184,6 +198,9 @@ describe("whose run it is, and runs that cannot be read (server/handler.mjs)", (
     const before = readFileSync(join(app.dir, "run-old.json"), "utf8");
     for (const answer of await projects(app, "run-mine")) expect(answer.project).toEqual(project);
     for (const answer of await projects(app, "run-old")) expect(answer).not.toHaveProperty("project");
+    const held = await app.approve("run-mine");
+    const folder = "root" in project ? ROOT : "shop";
+    expect(held).toMatchObject({ ok: false, message: "project folder " + folder + " is not there" });
     expect(readFileSync(join(app.dir, "run-old.json"), "utf8")).toBe(before);
   });
 

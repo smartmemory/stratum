@@ -16,7 +16,7 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { createRunWatcher } from "./watch.mjs";
-import { detail, disambiguate, gateResolution, isRun, pendingGate, summarize, unreadableRow } from "./project.mjs";
+import { detail, disambiguate, gateResolution, isRun, pendingGate, projectOf, summarize, unreadableRow, withoutRoot } from "./project.mjs";
 import { createEngineBridge, engineFromDist } from "./engine.mjs";
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -41,7 +41,11 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
  */
 export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, watchIntervalMs, engineDist, loadEngine, planScratch, projectRoot = allowedHosts !== undefined }) {
   /** What leaves here: a row, a run or a gate, its project without the path unless this host may show it. */
-  const outward = (view) => (projectRoot || !view.project ? view : { ...view, project: { name: view.project.name } });
+  const outward = (view) => {
+    if (projectRoot || !view.project) return view;
+    const { root, name } = view.project;
+    return { ...withoutRoot(view, root, name), project: { name } };
+  };
   const engineLoader = loadEngine ?? (engineDist ? engineFromDist(engineDist) : undefined);
   const engine = engineLoader ? createEngineBridge(engineLoader, { planScratch }) : undefined;
   /** mtime cache: file name → { mtimeMs, size, summary } */
@@ -128,7 +132,12 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
     const args = ["gate", action, runId, stepId, "--token", token];
     if (note) args.push("--note", note);
     const { code, stdout } = await runCli(args, MUTATION_TIMEOUT_MS);
-    const result = gateResolution(code, stdout);
+    let result = gateResolution(code, stdout);
+    if (!result.ok && !projectRoot) {
+      // Why a gate was held or a run then failed can name the project folder.
+      const { project } = projectOf(await loadRun(runId).catch(() => undefined));
+      if (project) result = withoutRoot(result, project.root, project.name);
+    }
     return [result.ok ? 200 : result.kind === "conflict" ? 409 : 422, result];
   }
 

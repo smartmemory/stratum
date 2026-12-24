@@ -28,14 +28,23 @@ export function isRun(run) {
 export function displayStatus(run) {
   if (run.status === "completed") return "complete";
   if (run.status === "budget_exhausted") return "budget_exhausted";
-  if (run.status === "failed" && run.failure?.attempt === 0) {
-    const flow = flowOf(run);
-    if (flow?.steps.some((step) => step?.gate !== undefined && run.failure?.reason === `gate ${step.id} killed flow`)) return "killed";
-  }
+  if (run.status === "failed" && killedAtGate(run)) return "killed";
   if (run.status === "cancelled") return "cancelled";
   if (run.status === "failed") return "failed";
   if (countWaitingGates(run) > 0) return "awaiting_gate";
   return "running";
+}
+
+function killedAtGate(run) {
+  const reason = run.failure?.reason;
+  return flowOf(run)?.steps.some((step) => {
+    if (step?.gate !== undefined) return run.failure?.attempt === 0 && reason === `gate ${step.id} killed flow`;
+    if (step?.run === undefined) return false;
+    // A gate inside a sub workflow ends it as a failed attempt of the step that runs it.
+    const inner = run.steps[step.id]?.sub?.steps;
+    return flowOf({ spec: run.spec, flowName: step.run })?.steps.some((gate) =>
+      gate?.gate !== undefined && inner?.[gate.id]?.status === "succeeded" && reason === `gate ${step.id}/${gate.id} killed flow`) ?? false;
+  }) ?? false;
 }
 
 /** Gates a person can answer now, those inside a running sub workflow included (query_gate.ts waitingGates). */
@@ -126,6 +135,15 @@ export function projectOf(run) {
   const root = run?.workspaceRoot;
   if (typeof root !== "string" || !root) return {};
   return { project: { root, name: basename(root) || root } };
+}
+
+/** The same answer with the project folder said by its name, in every text of it (a failure reason, a command, an input). */
+export function withoutRoot(value, root, name) {
+  if (name === root) return value;
+  if (typeof value === "string") return value.replaceAll(root, name);
+  if (Array.isArray(value)) return value.map((item) => withoutRoot(item, root, name));
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutRoot(item, root, name)]));
 }
 
 /**

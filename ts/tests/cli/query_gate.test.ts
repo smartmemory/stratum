@@ -360,7 +360,7 @@ describe("CLI query and gate compatibility", () => {
 
   it("lists and resolves a gate inside a sub workflow", async () => {
     const { root, engine: subject } = await engine();
-    const planned = await subject.plan({
+    const wrapped = {
       ...checked,
       flows: {
         entry: "main",
@@ -373,7 +373,8 @@ describe("CLI query and gate compatibility", () => {
           ],
         },
       },
-    }, {}, { workspaceRoot: root });
+    };
+    const planned = await subject.plan(wrapped, {}, { workspaceRoot: root });
     const { flows, gates } = await withStateRoot(root, async () => ({
       flows: await captureMain(["query", "flows"]), gates: await captureMain(["query", "gates"]),
     }));
@@ -390,6 +391,13 @@ describe("CLI query and gate compatibility", () => {
     expect(JSON.parse(done.stdout)).toMatchObject({ ok: true, step_id: "wrap/ask", outcome: "approve", result: "execute_step" });
     const audit = await withStateRoot(root, () => captureMain(["query", "flows"]));
     expect(JSON.parse(audit.stdout)).toMatchObject([{ status: "complete" }]);
+
+    const refused = await subject.plan(wrapped, {}, { workspaceRoot: root });
+    const again = await gateTokenFor(root, refused.runId, "wrap/ask");
+    const rejected = await withStateRoot(root, () => captureMain(["gate", "reject", refused.runId, "wrap/ask", "--token", again]));
+    expect(rejected.code).toBe(0);
+    const shown = await withStateRoot(root, () => captureMain(["query", "flow", refused.runId]));
+    expect(JSON.parse(shown.stdout)).toMatchObject({ status: "killed" });
   });
 
   it("tells by its exit code that the project folder is gone, or that the run failed after the approval", async () => {
