@@ -184,3 +184,7 @@ a.sui-chip:hover, button.sui-chip:hover { color: var(--sui-fg); border-color: va
 .sui-results .sui-link { margin-left: 6px; }
 .sui-btn { white-space: nowrap; }
 .sui-drawer-head { flex-wrap: wrap; }
+.sui-runner { table-layout: fixed; }
+.sui-runner th:first-child { width: 96px; }
+.sui-runner tbody th { padding: 5px 12px; border-top: 1px solid color-mix(in srgb, var(--sui-border) 60%, transparent); vertical-align: top; text-transform: none; letter-spacing: 0; font-size: 10px; }
+.sui-runner small { display: block; font-size: 10.5px; }

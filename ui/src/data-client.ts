@@ -103,6 +103,12 @@ export interface StepSpec {
   [key: string]: unknown;
 }
 
+/** One fact about a runner (`connectors/runner-facts.ts`): a value and who set it, or "unknown" and why. */
+export type RunnerFact =
+  | { value: string | string[]; without?: string[]; default?: string; from: { layer: string; source: string } }
+  | { value: "unknown"; reason: string };
+export type RunnerFacts = Record<"runner" | "account" | "protocol" | "model" | "effort" | "tools" | "access" | "network" | "approval", RunnerFact> & { lookedUpAt: string };
+
 export interface AttemptView {
   attempt: number;
   at: string;
@@ -112,6 +118,8 @@ export interface AttemptView {
   durationMs?: number;
   model?: string;
   effort?: string;
+  /** What was planned right before the start and what was really used. Missing: nobody recorded it. */
+  runner?: { planned: RunnerFacts; used: RunnerFacts };
 }
 
 export interface FanoutItemView {

@@ -5,6 +5,7 @@ import { eventColor, kindTone } from "../model/status";
 import { clockTime, formatDuration, money, preview, stepTiming } from "../model/timing";
 import { EntityLink } from "../nav";
 import { Expandable, fullText, StatusPill, StepLink } from "./bits";
+import { RunnerFactsView } from "./RunnerFacts";
 
 export interface StepDrawerProps {
   step: StepSpec;
@@ -40,6 +41,8 @@ export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, 
   const refs = dataRefs(step).filter((ref) => !(step.after ?? []).includes(ref));
   const attempts = state?.attempts ?? [];
   const items = state?.fanout?.items;
+  // The opened attempt, otherwise the last one. Only a step an agent works on has a runner.
+  const ran = step.kind === "do" ? attempts[openAttempt ?? attempts.length - 1] : undefined;
 
   return (
     <aside className="sui-drawer" aria-label={`step ${step.id}`} data-testid="step-drawer">
@@ -103,6 +106,13 @@ export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, 
         )}
       </section>
 
+      {ran && (
+        <section className="sui-section">
+          <div className="sui-section-head"><span className="sui-micro">ran on</span><span className="sui-mono sui-muted">attempt {ran.attempt}</span></div>
+          <RunnerFactsView attempt={ran} />
+        </section>
+      )}
+
       {items && (
         <section className="sui-section">
           <div className="sui-section-head"><span className="sui-micro">fanout items</span><span className="sui-mono sui-muted">{items.length}</span></div>
@@ -119,7 +129,10 @@ export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, 
                     {item.failure && <div className="sui-callout sui-callout-bad"><b>failure</b> (attempt {item.failure.attempt}): {item.failure.reason}</div>}
                     {item.output !== undefined && <Json value={item.output} />}
                     {item.attempts.map((attempt, at) => (
-                      <div key={at} className="sui-mono sui-muted sui-pad">attempt {attempt.attempt} · {clockTime(attempt.at)}{attempt.model ? ` · ${attempt.model}` : ""}{attempt.failure ? ` · ${attempt.failure.reason}` : ""}</div>
+                      <Fragment key={at}>
+                        <div className="sui-mono sui-muted sui-pad">attempt {attempt.attempt} · {clockTime(attempt.at)}{attempt.model ? ` · ${attempt.model}` : ""}{attempt.failure ? ` · ${attempt.failure.reason}` : ""}</div>
+                        <RunnerFactsView attempt={attempt} />
+                      </Fragment>
                     ))}
                   </div>
                 )}

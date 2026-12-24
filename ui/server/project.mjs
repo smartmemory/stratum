@@ -318,6 +318,8 @@ function attempt(record) {
   if (typeof record?.durationMs === "number") out.durationMs = record.durationMs;
   if (typeof record?.model === "string") out.model = record.model;
   if (typeof record?.effort === "string") out.effort = record.effort;
+  const { planned, used } = record?.runner ?? {};
+  if (planned && used && typeof planned === "object" && typeof used === "object") out.runner = { planned, used };
   return out;
 }
 
