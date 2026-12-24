@@ -273,6 +273,40 @@ export function evaluatePredicate(expression: string, bindings: ExpressionBindin
   return { holds: result.value, reason: `predicate evaluated to ${result.value}` };
 }
 
+/** One name an expression reads: its root word and the constant path behind it (`result.filter.rows[0]`). */
+export interface ExpressionReference {
+  root: string;
+  path: Array<string | number>;
+}
+
+/** Whether `name` is one of the four words an expression can start a reference with. */
+export function isExpressionIdentifier(name: string): name is ExpressionIdentifier {
+  return IDENTIFIERS.has(name as ExpressionIdentifier);
+}
+
+/** Static helper for the validator: every name an expression reads, in source order, without evaluating it. */
+export function expressionReferences(expression: string): { ok: true; references: ExpressionReference[] } | { ok: false; reason: string } {
+  const references: ExpressionReference[] = [];
+  const visit = (node: Node, tail: Array<string | number>): void => {
+    switch (node.kind) {
+      case "literal": return;
+      case "identifier": references.push({ root: node.name, path: tail }); return;
+      case "member": visit(node.target, [node.property, ...tail]); return;
+      case "index": visit(node.target, [node.index, ...tail]); return;
+      // A path behind anything but a plain name is only known at run time: read the names inside it.
+      case "call": node.args.forEach((arg) => visit(arg, [])); return;
+      case "unary": visit(node.operand, []); return;
+      case "binary": visit(node.left, []); visit(node.right, []); return;
+    }
+  };
+  try {
+    visit(new Parser(new Lexer(expression)).parse(), []);
+    return { ok: true, references };
+  } catch (error) {
+    return { ok: false, reason: errorMessage(error) };
+  }
+}
+
 /** Static policy helper: parse once, then inspect every nested AST node. */
 export function expressionUsesFilePredicate(expression: string): boolean {
   let ast: Node;

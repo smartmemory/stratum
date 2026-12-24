@@ -39,7 +39,7 @@ function isKilled(run: Pick<PersistedRun, "status" | "failure" | "spec" | "flowN
   if (run.status !== "failed" || run.failure?.attempt !== 0) return false;
   // A gate kill is only derivable from a spec the REAL validator accepts — a
   // malformed spec carrying a fake gate must not spoof "killed".
-  if (!validateSpec(run.spec).ok) return false;
+  if (!validateSpec(run.spec, { expressions: "skip" }).ok) return false;
   const flow = flowFor(run);
   return flow?.steps.some((step) => step.gate !== undefined && run.failure?.reason === `gate ${step.id} killed flow`) ?? false;
 }

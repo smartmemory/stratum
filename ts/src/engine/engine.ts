@@ -579,7 +579,9 @@ export class StratumEngine {
     }
     // Validate the policy-merged specification and entry input before allocating
     // or persisting a run. A rejected request must never dispatch work.
-    const effectiveValidation = validateSpec(effectiveSpec);
+    // The author's expressions were checked above. A policy rule is bound to steps of different shapes, so a field
+    // one of them lacks still fails that step's check, it does not refuse the plan.
+    const effectiveValidation = validateSpec(effectiveSpec, { expressions: "skip" });
     if (!effectiveValidation.ok) throw new SpecValidationError(effectiveValidation.errors);
     effectiveSpec = effectiveValidation.value;
     const flowName = effectiveSpec.flows.entry;
@@ -3413,7 +3415,8 @@ export class StratumEngine {
   }
 
   private validationFor(run: PersistedRun) {
-    const result = validateSpec(run.spec);
+    // The spec was accepted when the run began: a check added since must not stop a run on its way.
+    const result = validateSpec(run.spec, { expressions: "skip" });
     if (!result.ok) throw new Error("persisted run contains an invalid spec");
     return result;
   }

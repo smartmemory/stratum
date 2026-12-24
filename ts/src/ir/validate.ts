@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { expressionUsesFilePredicate } from "../eval/expr.js";
+import { expressionReferences, expressionUsesFilePredicate, isExpressionIdentifier } from "../eval/expr.js";
 import { extractReferences, referenceEdges, type PathSegment, type Reference } from "./refs.js";
 import { SpecificationSchema, type Flow, type Specification, type Step } from "./schema.js";
 
@@ -223,17 +223,28 @@ function leaves(value: unknown, path: readonly (string | number)[]): Array<{ val
   return [];
 }
 
-export function referencesInStep(step: Step, base: readonly (string | number)[]): Array<{ value: string; path: string; fanoutStage: boolean; expression: boolean }> {
-  const result: Array<{ value: string; path: string; fanoutStage: boolean; expression: boolean }> = [];
-  const add = (value: unknown, path: readonly (string | number)[], fanoutStage = false, expression = false) => {
-    result.push(...leaves(value, path).map((leaf) => ({ ...leaf, fanoutStage, expression })));
+interface ReferenceLeaf {
+  value: string;
+  path: string;
+  fanoutStage: boolean;
+  expression: boolean;
+  /** In a check of the step's own output (`ensure`, `iterate.until`) `result` is that output, elsewhere the finished steps. */
+  ownResult?: true;
+  /** The `out` contract of the fanout stage the check belongs to. */
+  stageOut?: string;
+}
+
+export function referencesInStep(step: Step, base: readonly (string | number)[]): ReferenceLeaf[] {
+  const result: ReferenceLeaf[] = [];
+  const add = (value: unknown, path: readonly (string | number)[], fanoutStage = false, expression = false, own: Pick<ReferenceLeaf, "ownResult" | "stageOut"> = {}) => {
+    result.push(...leaves(value, path).map((leaf) => ({ ...leaf, fanoutStage, expression, ...own })));
   };
   if (step.do !== undefined) add(step.do, [...base, "do"]);
   if (step.when !== undefined) add(step.when, [...base, "when"], false, true);
   if (step.set !== undefined) add(step.set, [...base, "set"], false, true);
-  if (step.iterate?.until !== undefined) add(step.iterate.until, [...base, "iterate", "until"], false, true);
+  if (step.iterate?.until !== undefined) add(step.iterate.until, [...base, "iterate", "until"], false, true, { ownResult: true });
   step.ensure?.forEach((predicate, index) => {
-    if ("expr" in predicate) add(predicate.expr, [...base, "ensure", index, "expr"], false, true);
+    if ("expr" in predicate) add(predicate.expr, [...base, "ensure", index, "expr"], false, true, { ownResult: true });
   });
   if (step.run !== undefined && step.with !== undefined) add(step.with, [...base, "with"]);
   if (step.evaluate?.in !== undefined) add(step.evaluate.in, [...base, "evaluate", "in"]);
@@ -243,7 +254,7 @@ export function referencesInStep(step: Step, base: readonly (string | number)[])
       add(stage.do, [...base, "fanout", "steps", index, "do"], true);
       if (stage.when !== undefined) add(stage.when, [...base, "fanout", "steps", index, "when"], true, true);
       stage.ensure?.forEach((predicate, ensureIndex) => {
-        if ("expr" in predicate) add(predicate.expr, [...base, "fanout", "steps", index, "ensure", ensureIndex, "expr"], true, true);
+        if ("expr" in predicate) add(predicate.expr, [...base, "fanout", "steps", index, "ensure", ensureIndex, "expr"], true, true, { ownResult: true, ...(stage.out !== undefined ? { stageOut: stage.out } : {}) });
       });
     });
   }
@@ -344,8 +355,17 @@ function preflightRuns(flows: Record<string, Flow>): ValidationError | undefined
   return undefined;
 }
 
+export interface ValidateOptions {
+  /**
+   * `"check"` (default) refuses a plain expression that names an unknown step or input. `"skip"` is for a spec that was
+   * already accepted: a stored run that began before the check existed goes on, and a policy rule bound to many steps may
+   * name a field only some of them have.
+   */
+  expressions?: "check" | "skip";
+}
+
 /** Validates all P0 structural and static-routing invariants. */
-export function validateSpec(input: unknown): ValidationResult {
+export function validateSpec(input: unknown, options: ValidateOptions = {}): ValidationResult {
   const structural = SpecificationSchema.safeParse(input);
   if (!structural.success) return { ok: false, errors: schemaErrors(structural.error) };
   const spec = structural.data;
@@ -432,6 +452,60 @@ export function validateSpec(input: unknown): ValidationResult {
       return undefined;
     };
 
+    /**
+     * The names a plain expression reads (`when`, `set`, `iterate.until`, `ensure[].expr`), held to the same steps, inputs
+     * and contracts as a `${}` reference. At run time an unknown name makes the whole expression false without a word.
+     * Adds no edges: an expression never ordered steps.
+     */
+    const expressionError = (step: Step, leaf: ReferenceLeaf): ValidationError | undefined => {
+      const { path } = leaf;
+      if (leaf.value.includes("${")) {
+        return { code: "REF_IN_EXPRESSION", path, message: "this field takes a plain expression without ${ }: write result.<step>.<field> or input.<field>" };
+      }
+      const read = expressionReferences(leaf.value);
+      if (!read.ok) return { code: "EXPR_INVALID", path, message: `expression cannot be read: ${read.reason}` };
+      for (const { root, path: tail } of read.references) {
+        const named = tail.reduce<string>((text, part) => typeof part === "number" ? `${text}[${part}]` : `${text}.${part}`, root);
+        if (!isExpressionIdentifier(root)) {
+          return { code: "REF_UNKNOWN_NAME", path, message: `unknown name ${root}: an expression reads result, input, item or prev` };
+        }
+        if (root === "item" || root === "prev") {
+          if (!leaf.fanoutStage) return { code: "REF_INVALID_SCOPE", path, message: `${root} is only available in fanout stages` };
+          continue;
+        }
+        if (tail.length === 0) continue;
+        if (root === "input") {
+          if (!containsPathInFields(inputFields, tail, parsed)) return { code: "REF_UNKNOWN_PATH", path, message: `unknown input path ${named}` };
+          continue;
+        }
+        if (leaf.ownResult) {
+          // `result` is the output under test; without an `out` contract its shape is not known before the run.
+          const own = leaf.fanoutStage ? leaf.stageOut : step.out;
+          if (own !== undefined && !containsPathInContract(own, tail, parsed)) {
+            return { code: "REF_UNKNOWN_PATH", path, message: `unknown output path ${named}: not in contract ${own}` };
+          }
+          continue;
+        }
+        const [stepId, ...rest] = tail;
+        const source = typeof stepId === "string" ? ids.get(stepId) : undefined;
+        if (typeof stepId !== "string" || !source) {
+          const dashed = [...ids.keys()].find((id) => id.startsWith(`${stepId}-`) && leaf.value.includes(`result.${id}`));
+          return { code: "REF_UNKNOWN_STEP", path, message: dashed
+            ? `an expression reads the - in ${dashed} as minus: a step id with a dash cannot be named here`
+            : `unknown step ${stepId} in ${named}` };
+        }
+        const error = referenceTypeError({ kind: "step", stepId, path: rest }, path);
+        // An output nobody declared a shape for can be read, its shape is just not known. A gate has none at all.
+        if (error?.code === "FANOUT_OUTPUT_REQUIRES_FINAL_OUT") continue;
+        if (error?.code === "REF_OUTPUT_CONTRACT_REQUIRED") {
+          if (source.step.gate === undefined) continue;
+          return { code: "REF_UNKNOWN_PATH", path, message: `${named}: a gate has no output` };
+        }
+        if (error) return { ...error, message: `${error.message} in ${named}` };
+      }
+      return undefined;
+    };
+
     for (const [index, step] of flow.steps.entries()) {
       const base = ["flows", flowName, "steps", index] as const;
       for (const [afterIndex, source] of (step.after ?? []).entries()) {
@@ -476,6 +550,10 @@ export function validateSpec(input: unknown): ValidationResult {
               if (error) return { ok: false, errors: [error] };
             }
           }
+        }
+        if (leaf.expression && options.expressions !== "skip") {
+          const error = expressionError(step, leaf);
+          if (error) return { ok: false, errors: [error] };
         }
       }
 
