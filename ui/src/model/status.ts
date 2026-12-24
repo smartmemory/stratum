@@ -35,6 +35,7 @@ export const RUN_TONES: Record<DisplayStatus, Tone> = {
   killed: tone("killed", "#f97316", "killed"),
   cancelled: tone("skipped", "#6b7280", "cancelled"),
   budget_exhausted: tone("budget", "#fbbf24", "budget exhausted"),
+  unreadable: tone("failed", "#ef4444", "could not be read"),
 };
 
 export const KIND_TONES: Record<StepKind, Tone> = {

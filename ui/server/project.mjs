@@ -2,6 +2,8 @@
 // PersistedRun in ts/src/engine/state.ts:226-260) → the DataClient shapes in
 // ui/src/data-client.ts. No IO here, so it is unit-tested directly.
 
+import { basename } from "node:path";
+
 const KINDS = ["do", "set", "gate", "fanout", "run", "evaluate"];
 
 /** @param {any} run */
@@ -32,8 +34,26 @@ export function displayStatus(run) {
   }
   if (run.status === "cancelled") return "cancelled";
   if (run.status === "failed") return "failed";
-  if (Object.values(run.steps).some((step) => step?.status === "waiting_gate")) return "awaiting_gate";
+  if (countWaitingGates(run) > 0) return "awaiting_gate";
   return "running";
+}
+
+/** Gates a person can answer now, those inside a running sub workflow included (query_gate.ts waitingGates). */
+function countWaitingGates(run) {
+  const waiting = (steps) => Object.values(steps ?? {}).filter((step) => step?.status === "waiting_gate").length;
+  return waiting(run.steps) + Object.values(run.steps)
+    .reduce((sum, step) => sum + (step?.status === "running" && step.sub ? waiting(step.sub.steps) : 0), 0);
+}
+
+/** The flow, step id and state a gate id stands for: `<parent step>/<gate>` is a gate inside a sub workflow. */
+function locateGate(run, id) {
+  const root = flowOf(run);
+  const slash = id.indexOf("/");
+  if (slash < 0) return { flow: root, stepId: id, state: run?.steps?.[id], rounds: run?.rounds ?? 0 };
+  const parent = root?.steps.find((step) => step?.id === id.slice(0, slash));
+  const sub = run?.steps?.[parent?.id]?.sub;
+  const stepId = id.slice(slash + 1);
+  return { flow: flowOf({ spec: run?.spec, flowName: parent?.run }), stepId, state: sub?.steps?.[stepId], rounds: sub?.rounds ?? 0 };
 }
 
 /** query_gate.ts currentStepId. */
@@ -97,6 +117,30 @@ export function runLabel(run) {
 /** The `flow_cancelled` event `expire.mjs` writes (reason `expired: ...`): housekeeping, not run activity. */
 const isExpiryCancel = (event) => event?.type === "flow_cancelled" && typeof event.detail?.reason === "string" && event.detail.reason.startsWith("expired:");
 
+/**
+ * The project a run belongs to, from its stored `workspaceRoot`: `{ project: { root, name } }`, or `{}` for an old run
+ * that recorded none (never guessed). `root` is a path on this machine: the handler decides who may see it.
+ * @param {any} run
+ */
+export function projectOf(run) {
+  const root = run?.workspaceRoot;
+  if (typeof root !== "string" || !root) return {};
+  return { project: { root, name: basename(root) || root } };
+}
+
+/**
+ * The list row of a run file that cannot be read, named by its file so a person can find it. It says nothing about what
+ * the run did: no engine status, no counts.
+ * @param {string} id the file name without `.json`
+ */
+export function unreadableRow(id) {
+  return {
+    id, label: "This run could not be read", featureCode: null, flowName: "", status: "unreadable", displayStatus: "unreadable",
+    stepCount: 0, completedSteps: 0, currentStepId: null, round: 0, startedAt: null, updatedAt: null, lastEventAt: null,
+    stale: false, spent: {}, waitingGates: 0,
+  };
+}
+
 export function summarize(run, now = Date.now()) {
   const flow = flowOf(run);
   const events = Array.isArray(run.events) ? run.events : [];
@@ -123,7 +167,8 @@ export function summarize(run, now = Date.now()) {
     lastEventAt,
     stale,
     spent: spent(run.flowSpent),
-    waitingGates: states.filter((step) => step?.status === "waiting_gate").length,
+    waitingGates: countWaitingGates(run),
+    ...projectOf(run),
   };
 }
 
@@ -254,7 +299,7 @@ export function detail(run) {
  * `run` may be undefined when the file vanished between the two reads.
  */
 export function pendingGate(row, run) {
-  const flow = run ? flowOf(run) : undefined;
+  const gate = locateGate(run, row.step_id);
   const events = Array.isArray(run?.events) ? run.events : [];
   const waiting = [...events].reverse().find((event) => event.type === "gate_waiting" && event.stepId === row.step_id);
   return {
@@ -265,20 +310,21 @@ export function pendingGate(row, run) {
     onApprove: row.on_approve ?? null,
     onRevise: row.on_revise ?? null,
     onKill: row.on_kill ?? null,
-    round: run?.rounds ?? 0,
-    maxRounds: typeof flow?.max_rounds === "number" ? flow.max_rounds : null,
-    reviseEndsRun: reviseEndsRun(row, run, flow),
+    round: gate.rounds,
+    maxRounds: typeof gate.flow?.max_rounds === "number" ? gate.flow.max_rounds : null,
+    reviseEndsRun: reviseEndsRun(row, gate),
     waitingSince: waiting?.at ?? null,
+    ...projectOf(run),
   };
 }
 
-/** Mirrors the revise preflight in `engine.ts` gateResolve (top-level scope). */
-function reviseEndsRun(row, run, flow) {
-  if (!row.on_revise || !run || !flow) return true;
+/** Mirrors the revise preflight in `engine.ts` gateResolve. */
+function reviseEndsRun(row, { flow, stepId, state, rounds }) {
+  if (!row.on_revise || !flow) return true;
   const flowLimit = flow.max_rounds;
-  if (typeof flowLimit !== "number" || (run.rounds ?? 0) + 1 > flowLimit) return true;
-  const gateLimit = flow.steps.find((step) => step?.id === row.step_id)?.gate?.max_rounds;
-  const gateRounds = run.steps?.[row.step_id]?.iterations ?? 0;
+  if (typeof flowLimit !== "number" || rounds + 1 > flowLimit) return true;
+  const gateLimit = flow.steps.find((step) => step?.id === stepId)?.gate?.max_rounds;
+  const gateRounds = state?.iterations ?? 0;
   return typeof gateLimit === "number" && gateRounds + 1 > gateLimit;
 }
 

@@ -44,6 +44,7 @@ const handler = createHandler({
   stratumBin,
   staticDir: staticDir ? resolve(staticDir) : undefined,
   allowedHosts: [`${host}:${port}`, `localhost:${port}`],
+  projectRoot: false, // no sign-in here: a run says its project's name, not its path
   engineDist: engineFound ? engineDist : undefined,
   planScratch: planScratch ? resolve(planScratch) : undefined,
 });

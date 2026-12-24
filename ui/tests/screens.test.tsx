@@ -26,6 +26,25 @@ describe("RunsList", () => {
   });
 });
 
+describe("RunsList with runs that cannot be read", () => {
+  const NOW = Date.parse("2026-10-30T02:00:00Z");
+  it("says how many and which, and counts them nowhere else", async () => {
+    const { client } = fakeClient();
+    const good = await client.listRuns();
+    const broken = (id: string): RunSummary => ({ ...good[0]!, id, label: "This run could not be read", flowName: "", status: "unreadable", displayStatus: "unreadable", waitingGates: 0, startedAt: null, updatedAt: null, lastEventAt: null });
+    const { container } = mount({ ...client, listRuns: async () => [...good, broken("broken-run"), broken("other-run")] }, <RunsList onOpenRun={vi.fn()} now={NOW} />);
+    expect((await screen.findByText(/could not be read:/)).textContent).toBe("2 runs could not be read: broken-run, other-run");
+    fireEvent.click(screen.getByRole("tab", { name: "all" }));
+    expect(container.querySelectorAll("[data-run-id]")).toHaveLength(good.length);
+    expect(container.textContent).toContain(`${good.length} of ${good.length}`);
+  });
+  it("says nothing when every run can be read", async () => {
+    mount(fakeClient().client, <RunsList onOpenRun={vi.fn()} now={NOW} />);
+    await screen.findByText("review the draft");
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+  });
+});
+
 describe("RunsList stale and recent filters", () => {
   const NOW = Date.parse("2026-10-31T00:00:00Z");
   const day = 86400e3;

@@ -57,7 +57,9 @@ export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, on
   const { data: loaded, error } = useLoad((client) => client.listRuns(), [], live ? pollMs : 0);
   // COMP-SUBAPP-HOST-1: a host's selected feature narrows the list before any other filter; no host, every run.
   const feature = useHost()?.selection?.featureCode || null;
-  const runs = useMemo(() => (feature && loaded ? loaded.filter((run) => run.featureCode === feature) : loaded), [loaded, feature]);
+  const runs = useMemo(() => loaded?.filter((run) => run.displayStatus !== "unreadable" && (!feature || run.featureCode === feature)), [loaded, feature]);
+  // Nobody knows which feature an unreadable run was for, so it is named under every selection.
+  const unreadable = useMemo(() => (loaded ?? []).filter((run) => run.displayStatus === "unreadable").map((run) => run.id), [loaded]);
 
   const now = nowProp ?? Date.now();
 
@@ -121,6 +123,9 @@ export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, on
         <div className="sui-push"><LiveToggle live={live} onChange={setLive} /></div>
       </div>
       <ErrorLine error={error} />
+      {unreadable.length > 0 && (
+        <p className="sui-muted" role="status">{unreadable.length === 1 ? "1 run" : `${unreadable.length} runs`} could not be read: {unreadable.join(", ")}</p>
+      )}
 
       <div className="sui-runs-head sui-runs-grid">
         <span className="sui-micro">run</span>

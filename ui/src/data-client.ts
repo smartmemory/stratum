@@ -23,7 +23,16 @@ export type StepStatus = "pending" | "ready" | "running" | "waiting_gate" | "suc
 /** Engine run status (`state.ts:9`). */
 export type RunStatus = "running" | "completed" | "failed" | "budget_exhausted" | "cancelled";
 /** `stratum query flows` projection (`query_gate.ts` projectStatus). */
-export type DisplayStatus = "complete" | "running" | "awaiting_gate" | "failed" | "budget_exhausted" | "killed" | "cancelled";
+export type DisplayStatus = "complete" | "running" | "awaiting_gate" | "failed" | "budget_exhausted" | "killed" | "cancelled" | "unreadable";
+
+/**
+ * The project a run belongs to, from the folder the engine stored with it. `root` is that folder on the server's machine,
+ * sent only by a host that may show it; `name` is the folder's own name. Absent when the run recorded none.
+ */
+export interface ProjectRef {
+  root?: string;
+  name: string;
+}
 /** The six step kinds (`ir/schema.ts:91-96`, exactly one per step). */
 export type StepKind = "do" | "set" | "gate" | "fanout" | "run" | "evaluate";
 
@@ -48,7 +57,8 @@ export interface RunSummary {
   /** `input.featureCode` when the run carries one. */
   featureCode: string | null;
   flowName: string;
-  status: RunStatus;
+  /** `unreadable`: the run's file cannot be read. `id` is then the file's name, and the other fields are empty. */
+  status: RunStatus | "unreadable";
   displayStatus: DisplayStatus;
   stepCount: number;
   /** succeeded + skipped, as `stratum query flows` counts them. */
@@ -66,6 +76,7 @@ export interface RunSummary {
   spent: Spent;
   /** Steps waiting on a gate right now. */
   waitingGates: number;
+  project?: ProjectRef;
 }
 
 /**
@@ -172,6 +183,7 @@ export interface PendingGate {
   reviseEndsRun: boolean;
   /** `at` of the latest `gate_waiting` event for this step, if any. */
   waitingSince: string | null;
+  project?: ProjectRef;
 }
 
 export type GateAction = "approve" | "reject" | "revise";
@@ -192,7 +204,7 @@ export type GateResolution =
   | { ok: false; kind: "conflict" | "error"; code: string; message: string };
 
 export interface DataClient {
-  /** All runs, newest first. */
+  /** All runs, newest first. A run whose file cannot be read is a row too (`displayStatus: "unreadable"`). */
   listRuns(): Promise<RunSummary[]>;
   /** One run, or null when no such run exists. */
   getRun(runId: string): Promise<RunDetail | null>;

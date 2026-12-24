@@ -1,8 +1,9 @@
 // HTTP handler for the standalone shell's DataClient. Read-only over run files; gate
 // decisions go through the existing `stratum gate` CLI (no new engine write path).
 //
-//   GET  /api/runs                         → RunSummary[] (newest first)
-//   GET  /api/runs/:runId                  → RunDetail | 404
+//   GET  /api/runs                         → RunSummary[] (newest first; a run file that cannot be read is a row too,
+//                                            displayStatus "unreadable", named by its file)
+//   GET  /api/runs/:runId                  → RunDetail | 404 | 422 when its file cannot be read
 //   GET  /api/runs/:runId/spec             → the run file's `spec` (read-only; the builder opens it) | 404
 //   GET  /api/gates                        → PendingGate[]   (`stratum query gates` + run file)
 //   GET  /api/runs/:runId/live             → text/event-stream, `data: RunDetail | null` on every change
@@ -15,11 +16,12 @@ import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { createRunWatcher } from "./watch.mjs";
-import { detail, disambiguate, gateResolution, isRun, pendingGate, summarize } from "./project.mjs";
+import { detail, disambiguate, gateResolution, isRun, pendingGate, summarize, unreadableRow } from "./project.mjs";
 import { createEngineBridge, engineFromDist } from "./engine.mjs";
 
 const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const STEP_ID = /^[a-z][a-z0-9_-]{0,127}$/;
+/** `<parent step>/<gate>` names a gate inside a sub workflow. */
+const STEP_ID = /^[a-z][a-z0-9_-]{0,127}(\/[a-z][a-z0-9_-]{0,127})?$/;
 const ACTIONS = new Set(["approve", "reject", "revise"]);
 const MAX_BODY = 16 * 1024;
 /** Builder routes carry a whole spec (the largest real one in ~/.stratum/ts/flows is ~60 KB). */
@@ -29,13 +31,17 @@ const MUTATION_TIMEOUT_MS = 30_000;
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json", ".ico": "image/x-icon" };
 
 /**
- * @param {{ flowsDir: string, stratumBin: string, staticDir?: string, allowedHosts?: string[], watchIntervalMs?: number, engineDist?: string, loadEngine?: () => Promise<object>, planScratch?: string }} options
+ * @param {{ flowsDir: string, stratumBin: string, staticDir?: string, allowedHosts?: string[], watchIntervalMs?: number, engineDist?: string, loadEngine?: () => Promise<object>, planScratch?: string, projectRoot?: boolean }} options
  *   allowedHosts: Host header values accepted (DNS-rebinding guard), e.g. ["127.0.0.1:19123"].
  *   engineDist: the built engine (`ts/dist`) for /api/validate and /api/plan; absent = those routes 501.
  *   loadEngine: instead of engineDist, a loader returning `engineModules(...)` (tests, or a host bundling the engine).
  *   planScratch: parent dir for the dry plan's throwaway state (default os.tmpdir()).
+ *   projectRoot: whether `project.root` (a path on this machine) goes out with the project's name. Default: only when the
+ *     host names `allowedHosts`. The standalone server, which has no sign-in, passes false.
  */
-export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, watchIntervalMs, engineDist, loadEngine, planScratch }) {
+export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, watchIntervalMs, engineDist, loadEngine, planScratch, projectRoot = allowedHosts !== undefined }) {
+  /** What leaves here: a row, a run or a gate, its project without the path unless this host may show it. */
+  const outward = (view) => (projectRoot || !view.project ? view : { ...view, project: { name: view.project.name } });
   const engineLoader = loadEngine ?? (engineDist ? engineFromDist(engineDist) : undefined);
   const engine = engineLoader ? createEngineBridge(engineLoader, { planScratch }) : undefined;
   /** mtime cache: file name → { mtimeMs, size, summary } */
@@ -47,7 +53,8 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
       return isRun(run) ? run : undefined;
     } catch (error) {
       if (error?.code === "ENOENT") return undefined;
-      throw error;
+      process.stderr.write(`[stratum-ui] run file ${runId}.json cannot be read: ${error?.message ?? error}\n`);
+      throw Object.assign(new Error("This run's file could not be read."), { status: 422, code: "UNREADABLE" });
     }
   }
 
@@ -55,7 +62,7 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
     flowsDir,
     loadDetail: async (runId) => {
       const run = await loadRun(runId); // throws on a half-written file, so the watcher retries
-      return run ? detail(run) : null;
+      return run ? outward(detail(run)) : null;
     },
     intervalMs: watchIntervalMs,
   });
@@ -73,19 +80,25 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
     const live = new Set(names);
     for (const name of cache.keys()) if (!live.has(name)) cache.delete(name);
     const rows = await Promise.all(names.map(async (name) => {
+      let info;
       try {
-        const info = await stat(join(flowsDir, name));
+        info = await stat(join(flowsDir, name));
         const hit = cache.get(name);
         if (hit && hit.mtimeMs === info.mtimeMs && hit.size === info.size) return hit.summary;
         const run = JSON.parse(await readFile(join(flowsDir, name), "utf8"));
         const summary = isRun(run) ? summarize(run) : null;
         cache.set(name, { mtimeMs: info.mtimeMs, size: info.size, summary });
         return summary;
-      } catch {
-        return null; // unreadable or half-written file: skip, like `stratum query flows`
+      } catch (error) {
+        if (error?.code === "ENOENT") return null; // gone since the directory was read
+        process.stderr.write(`[stratum-ui] run file ${name} cannot be read: ${error?.message ?? error}\n`);
+        const row = unreadableRow(name.slice(0, -".json".length));
+        // Broken text stays broken until the file changes. A refused read may be allowed again without one: not kept.
+        if (error instanceof SyntaxError && info) cache.set(name, { mtimeMs: info.mtimeMs, size: info.size, summary: row });
+        return row;
       }
     }));
-    return disambiguate(rows.filter(Boolean)).sort((a, b) => String(b.startedAt ?? "").localeCompare(String(a.startedAt ?? "")));
+    return disambiguate(rows.filter(Boolean)).map(outward).sort((a, b) => String(b.startedAt ?? "").localeCompare(String(a.startedAt ?? "")));
   }
 
   function runCli(args, timeout) {
@@ -105,7 +118,7 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
     const { code, stdout } = await runCli(["query", "gates"], QUERY_TIMEOUT_MS);
     if (code !== 0) throw Object.assign(new Error(`stratum query gates exited ${code}`), { status: 502 });
     const rows = JSON.parse(stdout);
-    return Promise.all(rows.map(async (row) => pendingGate(row, RUN_ID.test(row.flow_id) ? await loadRun(row.flow_id) : undefined)));
+    return Promise.all(rows.map(async (row) => outward(pendingGate(row, RUN_ID.test(row.flow_id) ? await loadRun(row.flow_id) : undefined))));
   }
 
   async function resolveGate(runId, stepId, action, body) {
@@ -169,7 +182,7 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
       if (req.method === "GET" && parts.length === 3 && parts[1] === "runs") {
         if (!RUN_ID.test(parts[2])) return send(400, { error: { code: "BAD_ID", message: "bad run id" } });
         const run = await loadRun(parts[2]);
-        return run ? send(200, detail(run)) : send(404, { error: { code: "NOT_FOUND", message: `run ${parts[2]} not found` } });
+        return run ? send(200, outward(detail(run))) : send(404, { error: { code: "NOT_FOUND", message: `run ${parts[2]} not found` } });
       }
       if (req.method === "GET" && parts.length === 4 && parts[1] === "runs" && parts[3] === "spec") {
         if (!RUN_ID.test(parts[2])) return send(400, { error: { code: "BAD_ID", message: "bad run id" } });
@@ -212,7 +225,10 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
       return send(404, { error: { code: "NOT_FOUND", message: "no such route" } });
     } catch (error) {
       process.stderr.write(`[stratum-ui] ${req.method} ${req.url}: ${error?.message ?? error}\n`);
-      return send(error?.status ?? 500, { error: { code: "INTERNAL", message: String(error?.message ?? error) } });
+      if (error?.code === "UNREADABLE") return send(error.status, { error: { code: error.code, message: error.message } });
+      // A file system error names the path it failed on: that stays in the log.
+      const message = typeof error?.path === "string" ? "the run files could not be read" : String(error?.message ?? error);
+      return send(error?.status ?? 500, { error: { code: "INTERNAL", message } });
     }
   }
   handler.watcherStats = () => watcher.stats();

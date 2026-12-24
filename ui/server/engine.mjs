@@ -54,7 +54,7 @@ export function createEngineBridge(loadEngine, { planScratch } = {}) {
         learnEgress: { enabled: () => false, drainRun: async () => {}, drainAll: async () => {}, close: async () => {} },
       });
       try {
-        return { status: "planned", response: await engine.plan(spec, input ?? {}) };
+        return { status: "planned", response: await engine.plan(spec, input ?? {}, { workspaceRoot: root }) };
       } catch (error) {
         if (error instanceof SpecValidationError) return { status: "invalid", errors: error.errors };
         return { status: "error", message: String(error?.message ?? error) };
