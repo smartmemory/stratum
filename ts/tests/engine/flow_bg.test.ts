@@ -170,7 +170,9 @@ describe("STRAT-TS-FLOW-BG engine driver", () => {
     const started = await engine.flowRunBg(spec, { name: "Ada" });
     const terminal = await waitForBg(engine, started.runId, "completed");
     expect(terminal.status).toBe("completed");
-    expect(startedPrompts).toEqual(["left Ada", "right Ada"]);
+    // The barrier proves both ran at once. Which one starts first is not promised:
+    // each step looks up the project folder on disk before its agent starts.
+    expect([...startedPrompts].sort()).toEqual(["left Ada", "right Ada"]);
   });
 
   it("pauses at a top-level gate and resumes driving after approval", async () => {
