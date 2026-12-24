@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Added: the read-only tool `stratum_retry_preview` says what a retry of a run runs again, keeps and drops.
+
 - Added: runs show their project and the version of the workflow they ran. Old runs say that it is unknown.
 
 - Added: `stratum learn propose` and `decide`, a review date and reported use for lessons, and a comparison group of runs without the lesson in `learn evidence`. Writes accept `--seen` and are refused when the lesson has changed since.
