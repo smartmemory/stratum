@@ -6,6 +6,9 @@
 
 ## [Unreleased]
 
+- Added: `stratum learn propose` and `decide`, a review date and reported use for lessons, and a comparison group of runs without the lesson in `learn evidence`. Writes accept `--seen` and are refused when the lesson has changed since.
+- Changed: guidance offered to a step names each lesson and asks the step to say which one it followed.
+
 - Fix: a Devin run that fails right after its start no longer ends the whole Stratum process (COMP-V2-ACCEPTANCE-FIXES-1). The run's two log files had no error listener, so a last line of the killed wrapper that was still being written when they were closed was an unheard error, and Node ended the process. Both files are listened to from the moment they are opened. A log that really could not be written (a full disk, a file that cannot be opened) is said in one warning and does not change the run's result or error, and such a run no longer waits forever for the log to finish.
 
 - Tests: the background-flow test for two parallel steps no longer expects a fixed start order (about 1 run in 20 failed since the project folder check runs before each step).
