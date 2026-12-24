@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { processGroupId, procStartTime } from "../../src/connectors/proc_identity.js";
+import { killGroup } from "../../src/connectors/process_group.js";
 import { StratumEngine } from "../../src/engine/engine.js";
 import { createEvaluateRunner } from "../../src/engine/evaluate.js";
 import type { PersistedRun } from "../../src/engine/state.js";
@@ -24,7 +26,9 @@ let base: string;
 let project: string;
 let state: string;
 let host: ChildProcess | undefined;
-const pids = new Set<number>();
+/** Every command seen at work: the pid of its whole group and the start time of that group's first shell. */
+const groups = new Map<number, string>();
+const noted = new Set<number>();
 beforeEach(async () => {
   base = await realpath(await mkdtemp(join(tmpdir(), "stratum-crash-")));
   project = join(base, "project");
@@ -33,8 +37,16 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   host?.kill("SIGKILL");
-  for (const pid of pids) try { process.kill(pid, "SIGKILL"); } catch { /* ended */ }
-  pids.clear();
+  // The shells around a command write their last files after it: the whole group is ended, and seen to end, before its folder goes.
+  for (const [group, start] of groups) {
+    if (await procStartTime(group) === start) try { killGroup(group, "SIGKILL"); } catch (error) { if (!isGone(error)) throw error; }
+    await until(`command group ${group} to end`, async () => {
+      try { killGroup(group, 0); } catch (error) { if (isGone(error)) return true; throw error; }
+      return ![undefined, start].includes(await procStartTime(group)); // the pid is another process's by now
+    });
+  }
+  groups.clear();
+  noted.clear();
   await rm(base, { recursive: true, force: true });
 });
 
@@ -54,6 +66,18 @@ const engine = (extra: Record<string, unknown> = {}) => new StratumEngine({
 });
 const starts = async () => existsSync(join(project, "starts"))
   ? (await readFile(join(project, "starts"), "utf8")).trim().split("\n").map(Number) : [];
+const isGone = (error: unknown) => (error as NodeJS.ErrnoException).code === "ESRCH";
+/** Call it while the newest command is at work. `starts` holds the pid of the inner shell; its group is the whole command.
+ *  Each pid is looked at once: later the same number may be another process. */
+async function noteCommands(): Promise<void> {
+  for (const pid of await starts()) {
+    if (noted.has(pid)) continue;
+    noted.add(pid);
+    const group = await processGroupId(pid);
+    const start = group === undefined ? undefined : await procStartTime(group);
+    if (group !== undefined && start !== undefined) groups.set(group, start);
+  }
+}
 const stored = async (runId: string) => JSON.parse(await readFile(join(state, `${runId}.json`), "utf8")) as PersistedRun;
 
 /** Plan in a process of its own, kill it while the command is at work. */
@@ -84,7 +108,7 @@ async function killedMidCommand(flow = spec()): Promise<{ runId: string; pid: nu
   host.kill("SIGKILL");
   await gone;
   const [pid] = await starts();
-  pids.add(pid!);
+  await noteCommands();
   const runId = (await readdir(state)).find((name) => name.endsWith(".json"))!.slice(0, -5);
   return { runId, pid: pid! };
 }
@@ -118,7 +142,7 @@ describe("a command step at work when Stratum was killed", () => {
     process.kill(-(record?.pid ?? (await starts())[0]!), "SIGKILL");
     const resumed = engine().resume(runId);
     await until("the second start", async () => (await starts()).length === 2);
-    for (const pid of await starts()) pids.add(pid);
+    await noteCommands();
     await until("both lines", () => true);
     await wait(100);
     expect(await starts()).toHaveLength(2);
@@ -175,6 +199,7 @@ it("a step set back since: the earlier command is ended and its answer is not ta
   await writeFile(join(state, `${runId}.json`), JSON.stringify(run));
   const resumed = engine().resume(runId);
   await until("the second start", async () => (await starts()).length === 2);
+  await noteCommands();
   expect(() => process.kill(pid, 0)).toThrow();
   await writeFile(join(project, "go"), "");
   expect(await resumed).toMatchObject({ status: "completed" });

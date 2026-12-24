@@ -122,7 +122,8 @@ export interface AgentCancelSummary {
    *  recorded unreachable, so a flow whose agent had already exited could never report
    *  `acknowledged: true`. */
   gone: number;
-  /** Identity mismatch, no recorded procStartTime, not a group leader, or EPERM on the probe.
+  /** Identity mismatch, no recorded procStartTime, not a group leader, EPERM on the probe, or a
+   *  group still there at the deadline whose leader is gone.
    *  NOT killed, and — on a still-unsettled entry — NOT acknowledgeable either (R1-5). */
   unreachable: number;
   /** Entries whose state was already `settled` when the sweep first saw them. */
@@ -161,6 +162,10 @@ interface TrackedGroup {
    *  poll there would report a group that is about to be confirmed dead as unreachable. Only
    *  at the deadline does a standing `unknown` become the final `unreachable` (invariant 13). */
   lastProbe?: "alive" | "unknown";
+  /** The group still answers but its leader's identity can no longer be read: the leader is gone and
+   *  a child has yet to end. Not a verdict (the group is probed on, and never signalled without the
+   *  leader's identity); only at the deadline does it become `unreachable`. */
+  leaderless?: boolean;
 }
 
 interface TrackedEntry {
@@ -299,7 +304,8 @@ async function bounded<T>(work: Promise<T>, deadline: number): Promise<{ value: 
   finally { clearTimeout(timer); }
 }
 
-type IdentityVerdict = "match" | "mismatch" | "deadline";
+/** `absent`: nothing could be read at the pid. A readable but different start time is a `mismatch`. */
+type IdentityVerdict = "match" | "mismatch" | "absent" | "deadline";
 
 async function identityVerdict(
   probes: ProcessProbes,
@@ -310,16 +316,25 @@ async function identityVerdict(
   if (!expected) return "mismatch";
   const probed = await bounded(probes.startTime(pid), deadline);
   if (probed === undefined) return "deadline";
+  if (probed.value === undefined) return "absent";
   return probed.value === expected ? "match" : "mismatch";
+}
+
+/** Why a group may not be signalled. The group is probed again first: the identity may have failed to read BECAUSE the
+ *  last member exited just now (F6). With the leader gone and a member left, the answer is still open. */
+function withoutLeader(probes: ProcessProbes, pid: number, verdict: "mismatch" | "absent"): "gone" | "leaderless" | "unreachable" {
+  if (probes.groupState(pid) === "gone") return "gone";
+  return verdict === "absent" ? "leaderless" : "unreachable";
 }
 
 /**
  * The four gates from `background.ts:444-452`, plus the prior question they never asked.
  *
- * TRI-STATE, because "we did not signal it" is two different facts. A group that is already
+ * Not a boolean, because "we did not signal it" is several different facts. A group that is already
  * gone (ESRCH on the group probe) is RESOLVED — the thing we wanted dead is dead — while a
  * group whose identity does not match, or cannot be read, is UNREACHABLE and can never be
- * acknowledged. The old boolean collapsed both into `false` and recorded both as unreachable,
+ * acknowledged. `leaderless` is neither yet: the leader is gone and a child still ends, so the
+ * caller probes on. The old boolean collapsed all into `false` and recorded them as unreachable,
  * so an agent that exited a moment before the cancel arrived permanently blocked the
  * acknowledgement of a teardown that had already happened.
  */
@@ -328,18 +343,15 @@ async function signalGroup(
   pid: number,
   expected: string | undefined,
   deadline: number,
-): Promise<"signalled" | "gone" | "unreachable" | "deadline"> {
+): Promise<"signalled" | "gone" | "leaderless" | "unreachable" | "deadline"> {
   if (Date.now() >= deadline) return "deadline";
   if (probes.groupState(pid) === "gone") return "gone";
   const first = await identityVerdict(probes, pid, expected, deadline);
   if (first === "deadline") return "deadline";
-  if (first === "mismatch") {
-    // Re-probe: the identity may have failed to read BECAUSE the process exited between the
-    // group probe above and here, which is a `gone`, not an unreachable.
-    return probes.groupState(pid) === "gone" ? "gone" : "unreachable";
-  }
+  if (first !== "match") return withoutLeader(probes, pid, first);
   const leader = await bounded(probes.groupId(pid), deadline);
   if (leader === undefined) return "deadline";
+  if (leader.value === undefined) return withoutLeader(probes, pid, "absent");
   if (leader.value !== pid) return "unreachable";
   // Verify the start-time identity a second time immediately before the only signal.
   const second = await identityVerdict(probes, pid, expected, deadline);
@@ -347,7 +359,7 @@ async function signalGroup(
   // Re-probe, exactly as the FIRST mismatch branch does (F6). An exit between the group-leader
   // probe and here leaves no readable start time, which reads as a mismatch — so a teardown that
   // demonstrably completed was reported `unreachable` and could never be acknowledged.
-  if (second === "mismatch") return probes.groupState(pid) === "gone" ? "gone" : "unreachable";
+  if (second !== "match") return withoutLeader(probes, pid, second);
   // The LAST word before the signal is the clock (F6). A SIGTERM sent after the caller's
   // deadline has no grace window left to run in and no reap pass left to confirm it: it is a
   // signal delivered to a child nobody is waiting on.
@@ -372,16 +384,15 @@ async function escalateGroup(
   pid: number,
   expected: string | undefined,
   deadline: number,
-): Promise<"escalated" | "gone" | "unreachable" | "deadline"> {
+): Promise<"escalated" | "gone" | "leaderless" | "unreachable" | "deadline"> {
   if (Date.now() >= deadline) return "deadline";
   if (probes.groupState(pid) === "gone") return "gone";
   const first = await identityVerdict(probes, pid, expected, deadline);
   if (first === "deadline") return "deadline";
-  if (first === "mismatch") {
-    return probes.groupState(pid) === "gone" ? "gone" : "unreachable";
-  }
+  if (first !== "match") return withoutLeader(probes, pid, first);
   const leader = await bounded(probes.groupId(pid), deadline);
   if (leader === undefined) return "deadline";
+  if (leader.value === undefined) return withoutLeader(probes, pid, "absent");
   if (leader.value !== pid) return "unreachable";
   // F5: the identity is checked AGAIN after the group-leader probe, immediately before the
   // SIGKILL — never inherited across that await. The whole reason the escalation re-runs the
@@ -391,7 +402,7 @@ async function escalateGroup(
   if (second === "deadline") return "deadline";
   // Same re-probe as the first branch (F6): the grace window is the longest pause in the whole
   // teardown, so the leader exiting DURING this second check is the expected case, not an edge.
-  if (second === "mismatch") return probes.groupState(pid) === "gone" ? "gone" : "unreachable";
+  if (second !== "match") return withoutLeader(probes, pid, second);
   if (Date.now() >= deadline) return "deadline";
   try { probes.kill(pid, "SIGKILL"); }
   catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "unreachable"; }
@@ -419,26 +430,30 @@ export async function killAndReapGroup(
   // budget had already expired, then report a timeout for a signal it had just issued.
   const signal = await signalGroup(probes, pid, options.startTime, deadline);
   if (signal === "deadline") return "timeout";
-  if (signal !== "signalled") return signal;
+  if (signal === "gone" || signal === "unreachable") return signal;
+  // A leaderless group is not signalled, only watched until it ends by itself.
+  const ended = signal === "signalled" ? "reaped" : "gone";
   // The grace clock starts at OUR SIGTERM, not at the top of the call.
   const escalateAt = Date.now() + grace;
-  let escalated = false;
+  let escalated = signal === "leaderless";
+  let leaderless = signal === "leaderless";
   let last: "alive" | "unknown" = "alive";
   while (Date.now() < deadline) {
     const state = probes.groupState(pid);
-    if (state === "gone") return "reaped";
+    if (state === "gone") return ended;
     last = state;
     if (!escalated && Date.now() >= escalateAt) {
-      escalated = true;
       const result = await escalateGroup(probes, pid, options.startTime, deadline);
-      if (result === "gone") return "reaped";
+      if (result === "gone") return ended;
       if (result === "unreachable") return "unreachable";
+      escalated = result === "escalated";
+      if (result !== "deadline") leaderless = result === "leaderless";
     }
     await delay(REAP_POLL_MS);
   }
   const final = probes.groupState(pid);
-  if (final === "gone") return "reaped";
-  return final === "unknown" || last === "unknown" ? "unreachable" : "timeout";
+  if (final === "gone") return ended;
+  return leaderless || final === "unknown" || last === "unknown" ? "unreachable" : "timeout";
 }
 
 export function cancelTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
@@ -573,7 +588,11 @@ async function sweepPass(
       // the whole window in which the leader is dead but not yet reaped by its parent — so
       // an agent whose teardown demonstrably completed would be reported `unreachable` and
       // could never be acknowledged.
-      if (entry.settled && !group.everSignalled) continue;
+      if (entry.settled && !group.everSignalled) {
+        // One already found leaderless stays watched: a child that lives on must not drop out of the count.
+        if (group.leaderless && probes.groupState(pid) === "gone") { group.outcome = "gone"; delete group.leaderless; }
+        continue;
+      }
       if (!group.everSignalled) {
         // Past the deadline nothing new is signalled: a SIGTERM sent now has no grace window
         // left to run in and no reap pass left to confirm it. The group stays unresolved and
@@ -583,6 +602,8 @@ async function sweepPass(
         // The deadline expired inside the gates: no signal was sent, so the group is left
         // unresolved and reported as such rather than given a verdict nobody probed for.
         if (signal === "deadline") continue;
+        if (signal === "leaderless") { group.leaderless = true; continue; }
+        delete group.leaderless;
         if (signal === "gone") { group.outcome = "gone"; delete group.lastProbe; continue; }
         if (signal === "unreachable") {
           // An identity mismatch means the pid is now some other process: the group we
@@ -607,6 +628,10 @@ async function sweepPass(
         // reissued, and a kill by bare pgid at the end of it lands on a stranger.
         const result = await escalateGroup(probes, pid, group.startTime, options.deadline);
         if (result === "deadline") continue;
+        // The leader is gone and a child still ends (after our own SIGKILL this is the ordinary
+        // order of things): no verdict, the next pass probes again.
+        if (result === "leaderless") { group.leaderless = true; continue; }
+        delete group.leaderless;
         if (result === "gone") { group.outcome = "reaped"; delete group.lastProbe; continue; }
         if (result === "unreachable") { group.outcome = "unreachable"; delete group.lastProbe; }
       }
@@ -625,7 +650,7 @@ function entryResolved(entry: TrackedEntry): boolean {
     // arrived: it is not ours to tear down and never blocks resolution. A group we DID signal
     // blocks it until the probe answers, settled entry or not — the entry settling says the
     // dispatcher unwound, not that the process group is gone.
-    if (entry.settled && !group.everSignalled) continue;
+    if (entry.settled && !group.everSignalled && !group.leaderless) continue;
     if (!resolvedOutcome(group.outcome)) return false;
   }
   // Reaping the groups is not the same as the entry being over, and `summarise` says so:
@@ -660,10 +685,12 @@ export async function reapFlowAgents(
     await delay(REAP_POLL_MS);
   }
   // At the deadline a standing `unknown` is the final answer: EPERM means "exists, not ours",
-  // which is never a reap and never a licence to acknowledge (invariant 13).
+  // which is never a reap and never a licence to acknowledge (invariant 13). So is a group whose
+  // leader is gone and whose child never ended: without the leader's identity it is not ours to kill.
   for (const entry of signalled.entries.values()) {
     for (const group of entry.groups.values()) {
-      if (group.outcome === "signalled" && group.lastProbe === "unknown") group.outcome = "unreachable";
+      if (resolvedOutcome(group.outcome)) continue;
+      if (group.leaderless || (group.outcome === "signalled" && group.lastProbe === "unknown")) group.outcome = "unreachable";
     }
   }
   return summarise(signalled);
