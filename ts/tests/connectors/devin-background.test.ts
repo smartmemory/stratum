@@ -97,7 +97,8 @@ function fixture(body = 'cp "$FIXTURE" "$export_path"; exit 0') {
   const release = join(root, "release");
   const stub = (name: string, script: string) => writeFileSync(join(bin, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
   stub("sandbox-exec", 'printf "%s\\n" "$@" > "$ARGS"; shift 2; exec "$@"');
-  stub("devin", `env > "$CAPTURE_ENV"
+  // Written aside and renamed: the file's existence tells start() that it is complete.
+  stub("devin", `env > "$CAPTURE_ENV.part" && mv "$CAPTURE_ENV.part" "$CAPTURE_ENV"
 while [ "$#" -gt 0 ]; do
   if [ "$1" = "--export" ]; then shift; export_path="$1"; fi
   shift
@@ -464,6 +465,7 @@ while :; do sleep 0.05; done`);
 
   it("running narration, isolated env/argv, audit, export completion and terminal cancel", async () => {
     const f = fixture(); const run = await f.start();
+    await until(() => readFileSync(run.layout.stdoutPath, "utf8").includes("narration"), Boolean);
     expect(await run.poll()).toMatchObject({ status: "running", eventsSeen: 0, textTail: expect.stringContaining("narration"),
       streamPath: run.layout.streamPath, sandboxAudit: { policy: { networkAccess: true, approvalPolicy: "never" },
         provenance: { networkAccess: { layer: "enforced" }, approvalPolicy: { layer: "enforced" } } } });
@@ -523,6 +525,7 @@ while :; do sleep 0.05; done`);
 
   it("SIGKILL without exit.rc reports death; a subsequent custom-root sweep removes the copy", async () => {
     const f = fixture(); const run = await f.start();
+    await until(() => readFileSync(run.layout.stderrPath, "utf8").includes("diagnostic"), Boolean);
     process.kill(-run.pid!, "SIGKILL");
     await until(() => groupGone(run.pid!), Boolean);
     expect(await run.poll()).toMatchObject({ status: "error", reason: "child_died_without_sentinel", stderrTail: expect.stringContaining("diagnostic") });
