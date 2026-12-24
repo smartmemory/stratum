@@ -89,7 +89,7 @@ export function App({ client }: { client: DataClient }) {
       <NavProvider nav={nav}>
         <div className="shell">
           <nav className="shell-nav" aria-label="stratum">
-            <a className="shell-brand" href="#/runs">stratum</a>
+            <h1 className="shell-name"><a className="shell-brand" href="#/runs">stratum</a></h1>
             {(["runs", "gates", "builder"] as const).map((name) => (
               <a key={name} href={`#/${name}`} className={tab === name ? "shell-tab shell-tab-on" : "shell-tab"} aria-current={tab === name ? "page" : undefined}>
                 {name}

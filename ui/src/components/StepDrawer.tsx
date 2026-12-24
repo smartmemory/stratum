@@ -86,7 +86,7 @@ export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, 
         <dt>spent</dt><dd>{money(state?.spent)}{state?.spent?.dispatches ? ` · ${state.spent.dispatches} dispatches` : ""}</dd>
         <dt>after</dt><dd>{step.after?.length ? list(step.after) : "root"}</dd>
         {refs.length > 0 && (<><dt>data refs</dt><dd>{list(refs)}</dd></>)}
-        {step.gate && (<><dt>routes</dt><dd>approve → {route(step.gate.on_approve, "continue")} · revise → {route(step.gate.on_revise, "—")} · kill → {route(step.gate.on_kill, "end")}</dd></>)}
+        {step.gate && (<><dt>routes</dt><dd>approve → {route(step.gate.on_approve, "finish run")} · revise → {route(step.gate.on_revise, "—")} · kill → {route(step.gate.on_kill, "end")}</dd></>)}
         {step.on_fail && (<><dt>on_fail</dt><dd>{link(step.on_fail)}</dd></>)}
         {state?.epoch ? (<><dt>epoch</dt><dd>{state.epoch} (revised)</dd></>) : null}
         {state?.iterations ? (<><dt>iterations</dt><dd>{state.iterations}</dd></>) : null}

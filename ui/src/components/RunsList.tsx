@@ -101,7 +101,7 @@ export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, on
   return (
     <div className="sui-root sui-screen" data-screen="runs">
       <div className="sui-bar">
-        <h1 className="sui-title">Runs</h1>
+        <h2 className="sui-title">Runs</h2>
         <span className="sui-mono sui-muted">{runs ? `${shown.length} of ${runs.length}` : "loading"}</span>
         <div className="sui-seg" role="tablist" aria-label="filter runs">
           {FILTERS.map((entry) => (
