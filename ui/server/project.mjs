@@ -345,6 +345,30 @@ export function stepView(state, depth = 0, run = undefined, id = "") {
   return out;
 }
 
+const HIDDEN = "[hidden]";
+const SECRET_NAME = /(?:^|[_-])(?:password|passwd|secret|token|api[_-]?key)$/i;
+const SECRET_NAME_CAMEL = /[a-z](?:Password|Secret|Token|ApiKey)$/;
+
+/** The shapes `distill/detector.ts` redact knows, with a least length where plain words look alike ("sk-learn", "bearer of"). */
+function hideInText(text) {
+  return text
+    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g, HIDDEN)
+    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{16,}|AKIA[A-Z0-9]{16})\b/g, HIDDEN)
+    .replace(/\bBearer\s+[^\s"']{16,}/gi, `Bearer ${HIDDEN}`)
+    .replace(/((?:password|passwd|secret|token|api[_-]?key)\s*["']?\s*[:=]\s*["']?)[^\s"',;}]+/gi, `$1${HIDDEN}`);
+}
+
+/**
+ * A copy of what a run recorded, with what looks like a password or key hidden: this is what a screen shows. Best effort by
+ * shape and by field name. The run file and `stratum_audit` keep the value, since the steps behind work with it.
+ */
+export function hideSecrets(value, name = "") {
+  if (typeof value === "string") return value !== "" && (SECRET_NAME.test(name) || SECRET_NAME_CAMEL.test(name)) ? HIDDEN : hideInText(value);
+  if (Array.isArray(value)) return value.map((entry) => hideSecrets(entry, name));
+  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, hideSecrets(entry, key)]));
+  return value;
+}
+
 export function stepKind(step) {
   return KINDS.find((kind) => step?.[kind] !== undefined) ?? "do";
 }
@@ -367,6 +391,7 @@ export function detail(run) {
   if (run.output !== undefined) out.output = run.output;
   const fail = failure(run.failure);
   if (fail) out.failure = fail;
+  for (const key of ["stepStates", "events", "input", "output", "failure"]) if (out[key] !== undefined) out[key] = hideSecrets(out[key]);
   if (!flow) out.specError = `spec has no flow named '${run.flowName}' with a steps list`;
   return out;
 }
