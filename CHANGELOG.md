@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Fix: a cancelled agent whose main process is gone while a child of it still ends is reported as ended, not as unreachable (COMP-V2-ACCEPTANCE-FIXES-1). The check after the kill gave up for good at the first look in that state; it now looks on until the group has ended or the time is up. Nothing is signalled without the recorded start time of its main process, as before.
+
 - Two runs of one workflow can be compared step by step; the first difference is marked.
 - The log of a run names who called, their session and the delivery an answer belongs to. Runs from before show "unknown".
 

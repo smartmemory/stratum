@@ -15,6 +15,7 @@ import {
   signalFlowAgents,
   type ForegroundRunMeta,
 } from "../../src/connectors/foreground_registry.js";
+import { killGroup } from "../../src/connectors/process_group.js";
 import { procStartTime } from "../../src/connectors/proc_identity.js";
 
 const roots: string[] = [];
@@ -538,4 +539,91 @@ describe("STRAT-FLOW-CANCEL-FG signal gating", () => {
     // A reap that computed its own fresh deadline ran the total to ~1000ms.
     expect(elapsed).toBeLessThan(850);
   }, 20_000);
+});
+
+describe("a group whose leader is gone while its child still ends", () => {
+  /** Ends ONLY the leader and returns once its pid is gone and the group still answers through the child. */
+  async function endLeaderOnly(pid: number): Promise<void> {
+    process.kill(pid, "SIGKILL");
+    await vi.waitFor(async () => { expect(await procStartTime(pid)).toBeUndefined(); }, { timeout: 10_000, interval: 5 });
+    expect(() => killGroup(pid, 0)).not.toThrow();
+  }
+  /** Real processes and real probes; only the kill is taken apart, so the state between the two deaths surely lasts. */
+  function stagedKill(at: NodeJS.Signals, childEndsAfterMs?: number) {
+    const signals: string[] = [];
+    let leaderGone: Promise<void> | undefined;
+    return {
+      signals,
+      probes: {
+        kill: (pid: number, signal: NodeJS.Signals) => {
+          signals.push(signal);
+          if (signal !== at || leaderGone) return;
+          leaderGone = endLeaderOnly(pid);
+          if (childEndsAfterMs !== undefined) void leaderGone.then(() => delay(childEndsAfterMs)).then(() => process.kill(-pid, "SIGKILL"));
+        },
+        startTime: async (pid: number) => { await leaderGone; return procStartTime(pid); },
+      },
+    };
+  }
+  async function running(flow: string, id: string) {
+    const root = await tempRoot();
+    const group = await startGroup(root, true);
+    await writeMeta(root, id, baseMeta(flow, { state: "running", groups: [{ childPid: group.pid, procStartTime: group.startTime }] }));
+    return { root, ...group };
+  }
+
+  it("is reaped when the child ends after the SIGKILL", async () => {
+    const { root } = await running("flow-lag", "aaaa6666aaaa");
+    const { probes } = stagedKill("SIGKILL", 200);
+    expect(await cancelFlowAgents("flow-lag", { registryRoot: root, timeoutMs: 3000, graceMs: 30, probes }))
+      .toMatchObject({ signalled: 1, reaped: 1, unreachable: 0, unreaped: 0 });
+  }, 20_000);
+
+  it("is reaped when the leader follows the SIGTERM and the child ends past the grace", async () => {
+    const { root } = await running("flow-term", "bbbb6666bbbb");
+    const { probes } = stagedKill("SIGTERM", 200);
+    expect(await cancelFlowAgents("flow-term", { registryRoot: root, timeoutMs: 3000, graceMs: 30, probes }))
+      .toMatchObject({ signalled: 1, reaped: 1, unreachable: 0, unreaped: 0 });
+  }, 20_000);
+
+  it("is unreachable when the child never ends, and nothing more is signalled", async () => {
+    const { root } = await running("flow-stays", "cccc6666cccc");
+    const { probes, signals } = stagedKill("SIGTERM");
+    expect(await cancelFlowAgents("flow-stays", { registryRoot: root, timeoutMs: 900, graceMs: 30, probes }))
+      .toMatchObject({ signalled: 1, reaped: 0, unreachable: 1, unreaped: 0 });
+    // Without the leader's identity the group is never signalled again.
+    expect(signals).toEqual(["SIGTERM"]);
+  }, 20_000);
+
+  it("is gone, not unreachable, when it was ending by itself before any signal", async () => {
+    const { root, pid } = await running("flow-self", "dddd6666dddd");
+    await endLeaderOnly(pid);
+    const signals: string[] = [];
+    const sweep = cancelFlowAgents("flow-self", { registryRoot: root, timeoutMs: 3000, graceMs: 30, probes: { kill: (_pid, signal) => { signals.push(signal); } } });
+    await delay(200);
+    process.kill(-pid, "SIGKILL");
+    expect(await sweep).toMatchObject({ signalled: 0, reaped: 0, gone: 1, unreachable: 0, unreaped: 0 });
+    expect(signals).toEqual([]);
+  }, 20_000);
+
+  it("stays in the count when its entry settles while a child is still there", async () => {
+    const { root, pid } = await running("flow-settles", "eeee6666eeee");
+    await endLeaderOnly(pid);
+    const signalled = await signalFlowAgents("flow-settles", { registryRoot: root });
+    await settleForegroundRun("eeee6666eeee", { registryRoot: root });
+    expect(await reapFlowAgents("flow-settles", signalled, { registryRoot: root, timeoutMs: 300, graceMs: 0 }))
+      .toMatchObject({ signalled: 0, reaped: 0, gone: 0, unreachable: 1, unreaped: 0 });
+  }, 20_000);
+
+  it("reads the same through killAndReapGroup", async () => {
+    const root = await tempRoot();
+    const ending = await startGroup(root, true);
+    expect(await killAndReapGroup(ending.pid, { startTime: ending.startTime, timeoutMs: 3000, graceMs: 30, probes: stagedKill("SIGKILL", 200).probes })).toBe("reaped");
+    const early = await startGroup(root, true);
+    expect(await killAndReapGroup(early.pid, { startTime: early.startTime, timeoutMs: 3000, graceMs: 30, probes: stagedKill("SIGTERM", 200).probes })).toBe("reaped");
+    const staying = await startGroup(root, true);
+    const { probes, signals } = stagedKill("SIGTERM");
+    expect(await killAndReapGroup(staying.pid, { startTime: staying.startTime, timeoutMs: 900, graceMs: 30, probes })).toBe("unreachable");
+    expect(signals).toEqual(["SIGTERM"]);
+  }, 30_000);
 });
