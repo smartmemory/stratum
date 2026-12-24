@@ -52,7 +52,7 @@ describe("checkpoint state", () => {
   it("classifies every PersistedRun field as snapshotted or excluded with a reason", () => {
     const classified = [...CHECKPOINT_FIELDS, ...Object.keys(CHECKPOINT_EXCLUDED)].sort();
     expect(classified).toEqual([
-      "bgDriven", "bundle_id", "cancelRequested", "carry", "checkpoints", "events", "failure", "flowName", "flowSpent", "generationCounter", "id", "input",
+      "bgDriven", "bundle_id", "cancelRequested", "carry", "checkpoints", "commands", "events", "failure", "flowName", "flowSpent", "generationCounter", "id", "input",
       "output", "parallel", "policy_rules", "policy_rules_version", "policy_verdicts", "receiptCounter", "receipts", "revisionDigest", "rounds", "spec", "status", "steps", "workspaceRoot",
     ]);
     expect(Object.values(CHECKPOINT_EXCLUDED).every((reason) => reason.length > 0)).toBe(true);
