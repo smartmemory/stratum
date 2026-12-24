@@ -2,7 +2,7 @@ import { testModels } from "../helpers/models.js";
 import { spawn as nodeSpawn } from "node:child_process";
 import { getEventListeners } from "node:events";
 import { EventEmitter } from "node:events";
-import { appendFileSync, existsSync, readFileSync, realpathSync, statSync, symlinkSync, unlinkSync, utimesSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, unlinkSync, utimesSync, WriteStream } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,7 +36,7 @@ const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures",
 const fixture = (name: string): string => join(FIXTURES, name);
 
 /** Tests that start no sandboxed Devin run on every platform; all others drive a connector in its default read-only mode. */
-const RUNS_EVERYWHERE = /^(a watchdog without a wire reader|tailing handles|validates the max-run env|invalid env|uses the authoritative env|two concurrent preparations|refuses read-only\/workspace-write off macOS|permits danger-full-access off macOS|tears down a real wrapper)/;
+const RUNS_EVERYWHERE = /^(a watchdog without a wire reader|tailing handles|validates the max-run env|invalid env|uses the authoritative env|two concurrent preparations|refuses read-only\/workspace-write off macOS|permits danger-full-access off macOS|tears down a real wrapper|a log file)/;
 beforeEach((context) => { if (!RUNS_EVERYWHERE.test(context.task.name)) needsMacSandbox(context); });
 
 const roots: string[] = [];
@@ -942,5 +942,94 @@ describe("DevinConnector — real child startup failures", () => {
     } finally {
       if (pid) { try { process.kill(-pid, "SIGKILL"); } catch { /* already reaped */ } }
     }
+  });
+});
+
+/** An error on a run's log files used to end the whole process (COMP-V2-ACCEPTANCE-FIXES-1). */
+describe("devin run log files", () => {
+  const uncaught: unknown[] = [];
+  const onUncaught = (error: unknown): void => { uncaught.push(error); };
+  beforeEach(() => { uncaught.length = 0; process.on("uncaughtException", onUncaught); });
+  afterEach(() => { process.off("uncaughtException", onUncaught); });
+  /** File callbacks and the error events they raise need a few turns of the loop. */
+  const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 100); });
+  const warnings = (spy: { mock: { calls: unknown[][] } }): string[] =>
+    spy.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("could not write its log"));
+  const fullAccess = async (root: string): Promise<Partial<DevinConnectorOptions>> => ({
+    cwd: root, env: await homeEnv(root, { STRATUM_DEVIN_ALLOW_FULL_ACCESS: "1" }), sandboxMode: "danger-full-access",
+  });
+
+  it("a log file still taking the killed wrapper's last line when it is closed does not end the process", async () => {
+    const root = await temporaryRoot();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let stderrPath = "";
+    let lateWrites = 0;
+    const spawn: SpawnProcess = (_command, _args, options) => {
+      stderrPath = devinRunLayout(options.env!.STRATUM_DEVIN_RUN_DIR!).stderrPath;
+      const child = new EventEmitter() as ChildProcessWithoutNullStreams;
+      Object.defineProperty(child, "pid", { value: 424_242 });
+      child.stdin = new PassThrough();
+      child.stdout = new PassThrough();
+      child.stderr = new PassThrough();
+      vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+        if (pid !== -424_242) return realKill(pid, signal);
+        if (signal === 0) throw Object.assign(new Error("fixture group exited"), { code: "ESRCH" });
+        // The order the race needs, every time: the last line reaches the log and
+        // the wrapper closes in one turn, so the write is still on its way when
+        // the teardown closes the file.
+        child.stderr.once("data", () => { lateWrites++; child.emit("close", null, signal); });
+        (child.stderr as PassThrough).write("Terminated\n");
+        return true;
+      });
+      return child;
+    };
+    await expect(connector({ ...await fullAccess(root), spawn,
+      procStartTime: async () => {
+        await vi.waitFor(() => expect(existsSync(stderrPath)).toBe(true));
+        await settle();
+        return undefined;
+      },
+    }).run("p")).rejects.toThrow("devin wrapper identity could not be captured");
+    await settle();
+    expect(lateWrites).toBe(1);
+    expect(uncaught).toEqual([]);
+    expect(warnings(warn)).toEqual([]);
+  });
+
+  it("a log file that cannot be opened is said once and leaves the result alone", async () => {
+    const root = await temporaryRoot();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fake = fakeDevinSpawn({ exportText: await readFile(fixture("answer.atif.json"), "utf8"), stdout: "one\ntwo\n", stderr: "note\n" });
+    const spawn: SpawnProcess = (command, args, options) => {
+      const layout = devinRunLayout(options.env!.STRATUM_DEVIN_RUN_DIR!);
+      mkdirSync(layout.stdoutPath);
+      mkdirSync(layout.stderrPath);
+      return fake(command, args, options);
+    };
+    const result = await connector({ ...await fullAccess(root), spawn }).run("p");
+    await settle();
+    expect(result.text.length).toBeGreaterThan(0);
+    expect(uncaught).toEqual([]);
+    expect(warnings(warn)).toHaveLength(1);
+    expect(warnings(warn)[0]).toMatch(/stdout: EISDIR.*stderr: EISDIR/);
+  });
+
+  // The slow row fails while the run is already waiting for its logs to be on disk.
+  it.each([[0, 0], [3, 0], [0, 50]])("a log file on a full disk is said once and the run still ends with its own rc %i (write fails after %i ms)", async (rc, delayMs) => {
+    const root = await temporaryRoot();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const full = (done: (error: Error) => void): void => {
+      setTimeout(() => done(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })), delayMs);
+    };
+    vi.spyOn(WriteStream.prototype, "_write").mockImplementation((_chunk, _encoding, done) => full(done));
+    vi.spyOn(WriteStream.prototype, "_writev" as "_write").mockImplementation(((_chunks: unknown, done: (error: Error) => void) => full(done)) as never);
+    const run = connector({ ...await fullAccess(root), spawn: fakeDevinSpawn({ rc,
+      exportText: await readFile(fixture("answer.atif.json"), "utf8"), stdout: "one\ntwo\n", stderr: "agent note\n" }) }).run("p");
+    if (rc === 0) expect((await run).text.length).toBeGreaterThan(0);
+    else await expect(run).rejects.toThrow("agent note");
+    await settle();
+    expect(uncaught).toEqual([]);
+    expect(warnings(warn)).toHaveLength(1);
+    expect(warnings(warn)[0]).toMatch(/stdout: ENOSPC.*stderr: ENOSPC/);
   });
 });

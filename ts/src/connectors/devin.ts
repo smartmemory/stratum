@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { createWriteStream, existsSync } from "node:fs";
+import { createWriteStream, existsSync, type WriteStream } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -251,8 +251,7 @@ export class DevinConnector {
 
   private async runInLayout({ runId, layout, argv, env, framedPromptChars }: Awaited<ReturnType<typeof prepareDevinRun>>): Promise<ConnectorResult> {
     const startedAt = Date.now();
-    const stdoutLog = createWriteStream(layout.stdoutPath, { mode: 0o600 });
-    const stderrLog = createWriteStream(layout.stderrPath, { mode: 0o600 });
+    const logs = openRunLogs(runId, layout);
     let child: ChildProcessWithoutNullStreams;
     try {
       child = this.spawn(layout.wrapperPath, argv, {
@@ -266,8 +265,7 @@ export class DevinConnector {
         stdio: "pipe",
       });
     } catch (error) {
-      stdoutLog.destroy();
-      stderrLog.destroy();
+      logs.close();
       throw error;
     }
 
@@ -334,7 +332,7 @@ export class DevinConnector {
           const line = pending.slice(0, newline);
           const lineBytes = Buffer.byteLength(line);
           if (lineBytes > stdoutLimit) return declareOverrun();
-          stdoutLog.write(`${line}\n`);
+          logs.stdout.write(`${line}\n`);
           pending = pending.slice(newline + 1);
           pendingBytes -= lineBytes + 1;
           newline = pending.indexOf("\n");
@@ -344,7 +342,7 @@ export class DevinConnector {
       child.stderr.on("data", (chunk: string) => {
         if (!settled) watchdog?.activity(`stderr (${Buffer.byteLength(chunk)} bytes)`);
         stderrTail = (stderrTail + chunk).slice(-stdoutLimit);
-        stderrLog.write(chunk);
+        logs.stderr.write(chunk);
       });
 
       this.signal?.addEventListener("abort", abort, { once: true });
@@ -378,16 +376,8 @@ export class DevinConnector {
       });
 
       const closeCode = await closePromise;
-      if (!overrun && pending) stdoutLog.write(pending);
-      // Register the finish watches BEFORE end(): a stream that finishes during
-      // the other's drain would otherwise leave a once() waiting on an event it
-      // already missed.
-      const stdoutFlushed = new Promise<void>((resolve) => { stdoutLog.once("finish", resolve); stdoutLog.once("error", () => resolve()); });
-      const stderrFlushed = new Promise<void>((resolve) => { stderrLog.once("finish", resolve); stderrLog.once("error", () => resolve()); });
-      stdoutLog.end();
-      stderrLog.end();
-      await stdoutFlushed;
-      await stderrFlushed;
+      if (!overrun && pending) logs.stdout.write(pending);
+      await logs.flush();
       // A bounded error-close fallback is not a real close event. Enter the
       // error teardown before finishGroup waits on the actual child close.
       if (spawnError) throw spawnError;
@@ -415,8 +405,7 @@ export class DevinConnector {
       watchdog?.clear();
       if (closeDeadline) clearTimeout(closeDeadline);
       this.signal?.removeEventListener("abort", abort);
-      stdoutLog.destroy();
-      stderrLog.destroy();
+      logs.close();
     }
   }
 
@@ -458,6 +447,58 @@ export class DevinConnector {
   private async emit(event: ConnectorEvent): Promise<void> {
     await this.onEvent?.(event);
   }
+}
+
+/** Our own teardown reached the log before a last write did: nothing is wrong. */
+const LATE_LOG_WRITE = new Set(["ERR_STREAM_DESTROYED", "ERR_STREAM_WRITE_AFTER_END"]);
+
+/**
+ * The two log files of one foreground run. They are a record, never the result:
+ * an error on either is listened for from the moment the file is opened (an
+ * unheard stream error ends the whole process) and never changes the outcome.
+ * Output that could not be logged (a full disk) is reported in one warning.
+ */
+function openRunLogs(runId: string, layout: DevinRunLayout): {
+  stdout: WriteStream; stderr: WriteStream; flush(): Promise<void>; close(): void;
+} {
+  const failures = new Map<string, string>();
+  let closed = false;
+  let warned = false;
+  const warn = (): void => {
+    if (warned || failures.size === 0) return;
+    warned = true;
+    const detail = ["stdout", "stderr"].filter((name) => failures.has(name)).map((name) => `${name}: ${failures.get(name)}`).join("; ");
+    console.warn(`WARNING stratum: devin run ${runId} could not write its log (${detail}); the rest of that output is not in the log, the run itself is not affected`);
+  };
+  const failed = (name: string, error: NodeJS.ErrnoException): void => {
+    if (LATE_LOG_WRITE.has(error.code ?? "") || failures.has(name)) return;
+    failures.set(name, error.message);
+    if (closed) warn();
+  };
+  const open = (name: string, path: string): WriteStream => {
+    const log = createWriteStream(path, { mode: 0o600 });
+    log.on("error", (error) => failed(name, error));
+    return log;
+  };
+  const stdout = open("stdout", layout.stdoutPath);
+  const stderr = open("stderr", layout.stderrPath);
+  // end()'s callback also runs for a log that has already failed, where a wait
+  // for "finish" or "error" would never return. It can run before the "error"
+  // event of the same failure, so the reason is taken from both.
+  const end = (name: string, log: WriteStream): Promise<void> => new Promise((resolve) => {
+    log.end((error?: Error | null) => { if (error) failed(name, error); resolve(); });
+  });
+  return {
+    stdout,
+    stderr,
+    async flush() { await Promise.all([end("stdout", stdout), end("stderr", stderr)]); },
+    close() {
+      closed = true;
+      stdout.destroy();
+      stderr.destroy();
+      warn();
+    },
+  };
 }
 
 interface DevinTrajectory {
