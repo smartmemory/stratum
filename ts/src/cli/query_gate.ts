@@ -54,8 +54,33 @@ export function projectStatus(run: Pick<PersistedRun, "status" | "failure" | "st
   // NOT projected as `killed` — that word means "a human killed it at a gate" (isKilled).
   if (run.status === "cancelled") return "cancelled";
   if (run.status === "failed") return "failed";
-  if (Object.values(run.steps).some((step) => step.status === "waiting_gate")) return "awaiting_gate";
+  if (waitingGates(run).length > 0) return "awaiting_gate";
   return "running";
+}
+
+interface WaitingGate {
+  /** The id the engine resolves: a gate inside a sub workflow is `<parent step>/<gate>`. */
+  id: string;
+  step: Step;
+  flow: Flow;
+  rounds: number;
+  token: string | undefined;
+}
+
+/** Every gate a person can answer now, those inside a running sub workflow included. */
+function waitingGates(run: Pick<PersistedRun, "steps" | "spec" | "flowName"> & { rounds?: number | undefined }): WaitingGate[] {
+  const waitingIn = (flow: Flow | undefined, steps: PersistedRun["steps"], rounds: number, prefix: string): WaitingGate[] =>
+    (flow?.steps ?? []).flatMap((step) => step.gate && steps[step.id]?.status === "waiting_gate"
+      ? [{ id: `${prefix}${step.id}`, step, flow: flow!, rounds, token: steps[step.id]?.gateToken }] : []);
+  const root = flowFor(run);
+  return [
+    ...waitingIn(root, run.steps, run.rounds ?? 0, ""),
+    ...(root?.steps ?? []).flatMap((parent) => {
+      const state = run.steps[parent.id];
+      if (parent.run === undefined || state?.status !== "running" || !state.sub) return [];
+      return waitingIn(flowFor({ spec: run.spec, flowName: parent.run }), state.sub.steps, state.sub.rounds ?? 0, `${parent.id}/`);
+    }),
+  ];
 }
 
 function functionName(step: Step): string {
@@ -167,15 +192,14 @@ export async function queryCommand(args: string[]): Promise<number> {
     }
     if (args.length === 1 && args[0] === "gates") {
       const gates = (await persistedRuns(stateRoot())).flatMap((run) => {
-        const flow = flowFor(run);
-        if (!flow || run.status !== "running") return [];
-        return flow.steps.flatMap((step) => {
-          if (!step.gate || run.steps[step.id]?.status !== "waiting_gate") return [];
+        if (run.status !== "running") return [];
+        return waitingGates(run).flatMap(({ id, step, token }) => {
+          if (!step.gate) return [];
           return [{
             _schema_version: "1" as const,
             flow_id: run.id,
             flow_name: flowName(run),
-            step_id: step.id,
+            step_id: id,
             function: functionName(step),
             on_approve: step.gate.on_approve,
             on_revise: step.gate.on_revise,
@@ -185,7 +209,7 @@ export async function queryCommand(args: string[]): Promise<number> {
             // when they SEE the gate and echoes it back at resolve time; the engine
             // fences a stale round on it instead of the CLI silently rebinding the
             // current token.
-            gate_token: run.steps[step.id]?.gateToken ?? null,
+            gate_token: token ?? null,
           }];
         });
       });
@@ -272,9 +296,10 @@ export async function gateCommand(args: string[]): Promise<number> {
     // TS DAG (unlike Python's linear current_idx) can hold several waiting
     // gates at once. The Python-parity classification below applies only when
     // the named step is NOT waiting.
-    if (run.steps[parsed.stepId]?.status !== "waiting_gate") {
+    const waiting = waitingGates(run).find((candidate) => candidate.id === parsed.stepId);
+    if (waiting === undefined) {
       const flow = flowFor(run);
-      const current = flow ? currentStepId(run, flow) : null;
+      const current = waitingGates(run)[0]?.id ?? (flow ? currentStepId(run, flow) : null);
       if (!flow || current === null || current !== parsed.stepId) {
         return conflict(`Expected gate step '${current ?? "none"}', got '${parsed.stepId}'`);
       }
@@ -286,9 +311,7 @@ export async function gateCommand(args: string[]): Promise<number> {
       return conflict("gate is not awaiting a decision");
     }
     const decision = parsed.action === "reject" ? "kill" : parsed.action;
-    const waitingFlow = flowFor(run);
-    const waitingStep = waitingFlow?.steps.find((candidate) => candidate.id === parsed.stepId);
-    const gate = waitingStep?.gate;
+    const gate = waiting.step.gate;
     const target = gate === undefined ? null
       : decision === "approve" ? gate.on_approve
       : decision === "revise" ? gate.on_revise
@@ -296,8 +319,8 @@ export async function gateCommand(args: string[]): Promise<number> {
     if (decision === "revise" && target === null) {
       // Python: a null on_revise is missing_on_revise (exit 1) UNLESS the round
       // budget is already exceeded — then resolving yields max_rounds_exceeded.
-      const maxRounds = waitingFlow?.max_rounds;
-      const exceeded = typeof maxRounds === "number" && (run.rounds ?? 0) + 1 > maxRounds;
+      const maxRounds = waiting.flow.max_rounds;
+      const exceeded = typeof maxRounds === "number" && waiting.rounds + 1 > maxRounds;
       if (!exceeded) {
         writeError("missing_on_revise", `Gate '${parsed.stepId}' has no on_revise route`);
         return 1;
@@ -321,6 +344,13 @@ export async function gateCommand(args: string[]): Promise<number> {
       : decision === "kill" ? "killed"
       : result.status === "completed" ? "complete"
       : "execute_step";
+    // The decision was taken, but what it started ended the run: "ok" and exit 0 would hide that.
+    if (decision !== "kill" && resultWord !== "max_rounds_exceeded" && (result.status === "failed" || result.status === "budget_exhausted")) {
+      const text = `The ${decision === "approve" ? "approval" : "revision"} was taken, then the run failed: ${result.failure.reason}`;
+      writeJson({ _schema_version: "1", ok: false, flow_id: parsed.flowId, step_id: parsed.stepId, outcome: decision, result: resultWord, run_status: result.status, error: { code: "RUN_FAILED", message: text } });
+      process.stderr.write(`stratum gate: ${text}\n`);
+      return 1;
+    }
     writeJson({ _schema_version: "1", ok: true, flow_id: parsed.flowId, step_id: parsed.stepId, outcome: decision, result: resultWord });
     return 0;
   } catch (error) {
