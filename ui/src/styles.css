@@ -195,6 +195,7 @@ a.sui-chip:hover, button.sui-chip:hover { color: var(--sui-fg); border-color: va
 .sui-compare-steps { border-right: 1px solid var(--sui-border); }
 .sui-compare-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; align-items: start; padding: 8px 12px; border-bottom: 1px solid var(--sui-border); border-left: 3px solid transparent; }
 .sui-compare-row > span { min-width: 0; overflow-wrap: anywhere; }
+.sui-compare-head .sui-link { margin-right: 6px; }
 .sui-compare-row small { display: block; font-size: 11px; }
 .sui-compare-row[data-compare-step] { cursor: pointer; }
 .sui-compare-row[data-compare-step]:hover, .sui-compare-row[aria-current] { background: color-mix(in srgb, var(--sui-muted-bg) 60%, transparent); }
