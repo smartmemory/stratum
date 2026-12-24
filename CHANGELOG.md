@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Tests: the crash tests of command steps end the whole command and see it end before they delete its folder (about 1 in 40 failed on Linux).
+
 - Fix: a cancelled agent whose main process is gone while a child of it still ends is reported as ended, not as unreachable (COMP-V2-ACCEPTANCE-FIXES-1). The check after the kill gave up for good at the first look in that state; it now looks on until the group has ended or the time is up. Nothing is signalled without the recorded start time of its main process, as before.
 
 - Two runs of one workflow can be compared step by step; the first difference is marked.
