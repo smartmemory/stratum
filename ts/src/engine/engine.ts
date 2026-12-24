@@ -31,6 +31,7 @@ import { BUDGET_KEYS, BudgetLedger, type Budget, validConnectorTelemetry, validU
 import { commitCheckpoint, revertCheckpoint } from "./checkpoint.js";
 import { commandFiles, earlierCommandResult, endEarlierCommand, removeCommandFiles } from "./evaluate.js";
 import { acquireRunLock, cancelLockWaitMs, readDriverLeaseSync, releaseDriverLeaseSync, writeDriverLeaseSync, type RunLockOptions } from "./run_lock.js";
+import { cleanRunnerRecord } from "../connectors/runner-facts.js";
 import { buildReceipt, findReceipt, ReceiptValidationError, spineSpent, type ReceiptInput } from "./receipts.js";
 import { assertRunId, type AttemptRecord, type AttemptTelemetry, type AuditEvent, burnIssuances, type CarryEntry, type CarryProvenance, type CommandRecord, type FailureContext, type FanoutItemState, type FanoutState, type GateNote, type PersistedRun, type ReceiptRecord, type RunStatus, StateStore, type StepState } from "./state.js";
 
@@ -4065,7 +4066,9 @@ function worstBudget(...results: Array<"flow" | "subflow" | "task" | undefined>)
   return undefined;
 }
 function telemetryFields(value: AttemptTelemetry | undefined): Partial<AttemptTelemetry> {
-  return value === undefined ? {} : { durationMs: value.durationMs, model: value.model, ...(value.effort !== undefined ? { effort: value.effort } : {}) };
+  if (value === undefined) return {};
+  const runner = cleanRunnerRecord(value.runner);
+  return { durationMs: value.durationMs, model: value.model, ...(value.effort !== undefined ? { effort: value.effort } : {}), ...(runner !== undefined ? { runner } : {}) };
 }
 function gateNoteField(gateNote: GateNote | undefined): { gateNote?: GateNote } { return gateNote === undefined ? {} : { gateNote: { ...gateNote } }; }
 function requiredFailure(run: PersistedRun): FailureContext { return run.failure ?? { attempt: 0, reason: "run failed without context" }; }

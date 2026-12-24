@@ -57,7 +57,9 @@ export function validConnectorTelemetry(value: unknown): value is AttemptTelemet
   if (value === undefined) return true;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const telemetry = value as Record<string, unknown>;
-  if (Object.keys(telemetry).some((key) => !["durationMs", "model", "effort"].includes(key))) return false;
+  // Its content is not judged here: telemetryFields rebuilds it from allowlists, a poor record never fails a step.
+  if (telemetry.runner !== undefined && (typeof telemetry.runner !== "object" || telemetry.runner === null)) return false;
+  if (Object.keys(telemetry).some((key) => !["durationMs", "model", "effort", "runner"].includes(key))) return false;
   return typeof telemetry.durationMs === "number" && Number.isFinite(telemetry.durationMs) && telemetry.durationMs >= 0
     && typeof telemetry.model === "string" && telemetry.model.length > 0
     && (telemetry.effort === undefined || (typeof telemetry.effort === "string" && telemetry.effort.length > 0));

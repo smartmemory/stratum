@@ -50,7 +50,8 @@ export function buildReceipt(run: PersistedRun, input: ReceiptInput): ReceiptRec
     ...(input.stepId !== undefined ? { stepId: input.stepId } : {}),
     source: input.source,
     amount: { ...input.usage },
-    telemetry: { ...telemetry },
+    // Receipts leave this computer; who ran the step stays in the run record.
+    telemetry: { durationMs: telemetry.durationMs, model: telemetry.model, ...(telemetry.effort !== undefined ? { effort: telemetry.effort } : {}) },
     ...(input.split !== undefined ? { split: { ...input.split } } : {}),
     ...(input.usdSource !== undefined ? { usdSource: input.usdSource } : {}),
     ...(input.at !== undefined ? { reportedAt: input.at } : {}),

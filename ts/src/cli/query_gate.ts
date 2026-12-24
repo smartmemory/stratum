@@ -5,6 +5,7 @@ import { createEvaluator } from "../eval/expr.js";
 import { createEvaluateRunner } from "../engine/evaluate.js";
 import { type Flow, type Step } from "../ir/schema.js";
 import { validateSpec } from "../ir/validate.js";
+import { queryRunnersCommand } from "./query_runners.js";
 
 type ProjectionStatus = "complete" | "running" | "awaiting_gate" | "failed" | "budget_exhausted" | "killed" | "cancelled";
 
@@ -234,7 +235,8 @@ export async function queryCommand(args: string[]): Promise<number> {
       });
       return 0;
     }
-    process.stderr.write("Usage: stratum query <flows|flow <id>|gates>\n");
+    if (args[0] === "runners") return await queryRunnersCommand(args.slice(1));
+    process.stderr.write("Usage: stratum query <flows|flow <id>|gates|runners <spec.yaml|json>>\n");
     return 2;
   } catch (error) {
     writeError("INVALID", message(error));

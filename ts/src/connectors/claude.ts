@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { query as sdkQuery, type SpawnOptions as ClaudeSpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import type { ConnectorEvent, ConnectorEventHandler, ConnectorResult } from "./base.js";
 import { finiteNonnegative, SMARTMEMORY_SCRUB_VARS } from "./base.js";
+import type { RunnerObservation } from "./runner-facts.js";
 
 import { linkAbort, processTermination, requireProcessGroups } from "./cancellation.js";
 
@@ -54,6 +55,8 @@ export interface ClaudeConnectorOptions {
    *  the spawn path on registry I/O (S02-1). */
   onSpawn?: (pid: number) => void;
   env?: NodeJS.ProcessEnv;
+  /** What Claude itself says at the start: its model, its tools and where its key came from. */
+  onInit?: (seen: RunnerObservation) => void;
   /** SDK-boundary test seam. */
   query?: QueryFunction;
   onEvent?: ConnectorEventHandler;
@@ -270,7 +273,14 @@ export class ClaudeConnector {
       dispatchedEffort = effort !== undefined ? { effort } : {};
       for await (const raw of this.query({ prompt, options: sdkOptions })) {
         if (!isRecord(raw)) continue;
-        if (raw.type === "system" && raw.subtype === "init" && typeof raw.model === "string") resolvedModel = raw.model;
+        if (raw.type === "system" && raw.subtype === "init") {
+          if (typeof raw.model === "string") resolvedModel = raw.model;
+          this.options.onInit?.({
+            ...(typeof raw.model === "string" ? { model: raw.model } : {}),
+            ...(Array.isArray(raw.tools) ? { tools: raw.tools } : {}),
+            ...(typeof raw.apiKeySource === "string" ? { keySource: raw.apiKeySource } : {}),
+          });
+        }
         if (raw.type === "assistant" && isRecord(raw.message) && Array.isArray(raw.message.content)) {
           for (const block of raw.message.content) {
             if (!isRecord(block)) continue;

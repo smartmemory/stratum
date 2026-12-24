@@ -1,7 +1,8 @@
 import { AGENT_TYPES, CODEX_REASONING_EFFORTS, describeAgentTypes } from "./base.js";
 import { randomUUID } from "node:crypto";
 import { normalizePeerLabel } from "./peer-registry.js";
-import type { AgentType, CodexSandboxMode, ConnectorEventHandler, ConnectorResult } from "./base.js";
+import type { AgentType, CodexSandboxMode, ConnectorEventHandler, ConnectorResult, ConnectorTelemetry } from "./base.js";
+import { plannedRunnerFacts, usedRunnerFacts, type RunnerObservation } from "./runner-facts.js";
 import { startBackgroundRun } from "./background.js";
 import { ClaudeConnector, validateClaudeIsolation, validateClaudeSessionIdentity, type QueryFunction } from "./claude.js";
 import { CodexConnector, type SpawnProcess } from "./codex.js";
@@ -176,66 +177,86 @@ export async function runAgent(
       ...claudeBackgroundSettings(options),
     } as Parameters<typeof startBackgroundRun>[0]);
   }
-  switch (options.agent) {
-    case "codex":
-      return new CodexConnector({
-        ...(options.ownProcessGroup !== undefined ? { ownProcessGroup: options.ownProcessGroup } : {}),
-        cwd,
-        ...(options.model !== undefined ? { model: options.model } : {}),
-        ...(options.effort !== undefined ? { effort: options.effort } : {}),
-        sandboxMode: sandbox!.filesystemMode,
-        networkAccess: sandbox!.networkAccess,
-        writableRoots: sandbox!.writableRoots,
-        approvalPolicy: sandbox!.approvalPolicy,
-        ...(sandboxAudit !== undefined ? { sandboxAudit } : {}),
-        ...(options.env !== undefined ? { env: options.env } : {}),
-        ...(options.onSpawn !== undefined ? { onSpawn: options.onSpawn } : {}),
-        ...(boundaries.codexSpawn !== undefined ? { spawn: boundaries.codexSpawn } : {}),
-        ...(options.onEvent !== undefined ? { onEvent: options.onEvent } : {}),
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
-      }).run(options.prompt);
-    case "claude": {
-      const sessionId = options.sessionId ?? randomUUID();
-      return new ClaudeConnector({
-        sessionId,
-        indexLabel: options.indexLabel ?? `stratum-claude-${sessionId.slice(0, 8)}`,
-        cwd,
-        ...(options.ownProcessGroup !== undefined ? { ownProcessGroup: options.ownProcessGroup } : {}),
-        ...(options.model !== undefined ? { model: options.model } : {}),
-        ...(options.effort !== undefined ? { effort: options.effort } : {}),
-        ...(options.thinking !== undefined ? { thinking: options.thinking } : {}),
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
-        ...(options.allowedTools !== undefined ? { allowedTools: options.allowedTools } : {}),
-        ...(options.disallowedTools !== undefined ? { disallowedTools: options.disallowedTools } : {}),
-        ...(options.isolated !== undefined ? { isolated: options.isolated } : {}),
-        ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
-        ...(options.env !== undefined ? { env: options.env } : {}),
-        ...(options.onSpawn !== undefined ? { onSpawn: options.onSpawn } : {}),
-        ...(boundaries.claudeQuery !== undefined ? { query: boundaries.claudeQuery } : {}),
-        ...(options.onEvent !== undefined ? { onEvent: options.onEvent } : {}),
-      }).run(options.prompt);
+  let seen: RunnerObservation = {};
+  const start = (): Promise<ConnectorResult> => {
+    switch (options.agent) {
+      case "codex":
+        return new CodexConnector({
+          ...(options.ownProcessGroup !== undefined ? { ownProcessGroup: options.ownProcessGroup } : {}),
+          cwd,
+          ...(options.model !== undefined ? { model: options.model } : {}),
+          ...(options.effort !== undefined ? { effort: options.effort } : {}),
+          sandboxMode: sandbox!.filesystemMode,
+          networkAccess: sandbox!.networkAccess,
+          writableRoots: sandbox!.writableRoots,
+          approvalPolicy: sandbox!.approvalPolicy,
+          ...(sandboxAudit !== undefined ? { sandboxAudit } : {}),
+          ...(options.env !== undefined ? { env: options.env } : {}),
+          ...(options.onSpawn !== undefined ? { onSpawn: options.onSpawn } : {}),
+          ...(boundaries.codexSpawn !== undefined ? { spawn: boundaries.codexSpawn } : {}),
+          ...(options.onEvent !== undefined ? { onEvent: options.onEvent } : {}),
+          ...(options.signal !== undefined ? { signal: options.signal } : {}),
+        }).run(options.prompt);
+      case "claude": {
+        const sessionId = options.sessionId ?? randomUUID();
+        return new ClaudeConnector({
+          sessionId,
+          indexLabel: options.indexLabel ?? `stratum-claude-${sessionId.slice(0, 8)}`,
+          cwd,
+          ...(options.ownProcessGroup !== undefined ? { ownProcessGroup: options.ownProcessGroup } : {}),
+          ...(options.model !== undefined ? { model: options.model } : {}),
+          ...(options.effort !== undefined ? { effort: options.effort } : {}),
+          ...(options.thinking !== undefined ? { thinking: options.thinking } : {}),
+          ...(options.signal !== undefined ? { signal: options.signal } : {}),
+          ...(options.allowedTools !== undefined ? { allowedTools: options.allowedTools } : {}),
+          ...(options.disallowedTools !== undefined ? { disallowedTools: options.disallowedTools } : {}),
+          ...(options.isolated !== undefined ? { isolated: options.isolated } : {}),
+          ...(options.systemPrompt !== undefined ? { systemPrompt: options.systemPrompt } : {}),
+          ...(options.env !== undefined ? { env: options.env } : {}),
+          ...(options.onSpawn !== undefined ? { onSpawn: options.onSpawn } : {}),
+          onInit: (observed) => { seen = observed; },
+          ...(boundaries.claudeQuery !== undefined ? { query: boundaries.claudeQuery } : {}),
+          ...(options.onEvent !== undefined ? { onEvent: options.onEvent } : {}),
+        }).run(options.prompt);
+      }
+      case "devin":
+        // Devin's networkAccess/approvalPolicy are enforced, not forwarded (D3/D11);
+        // the audit already carries the enforced provenance.
+        return new DevinConnector({
+          ...(options.ownProcessGroup !== undefined ? { ownProcessGroup: options.ownProcessGroup } : {}),
+          cwd,
+          ...(options.model !== undefined ? { model: options.model } : {}),
+          ...(options.effort !== undefined ? { effort: options.effort } : {}),
+          sandboxMode: sandbox!.filesystemMode,
+          writableRoots: sandbox!.writableRoots,
+          ...(sandboxAudit !== undefined ? { sandboxAudit } : {}),
+          ...(options.env !== undefined ? { env: options.env } : {}),
+          ...(options.onSpawn !== undefined ? { onSpawn: options.onSpawn } : {}),
+          ...(boundaries.devinSpawn !== undefined ? { spawn: boundaries.devinSpawn } : {}),
+          ...(options.onEvent !== undefined ? { onEvent: options.onEvent } : {}),
+          ...(options.signal !== undefined ? { signal: options.signal } : {}),
+        }).run(options.prompt);
+      default: {
+        const exhaustive: never = options.agent;
+        throw new Error(`Unknown agent ${JSON.stringify(exhaustive)}; must be one of ${describeAgentTypes()}`);
+      }
     }
-    case "devin":
-      // Devin's networkAccess/approvalPolicy are enforced, not forwarded (D3/D11);
-      // the audit already carries the enforced provenance.
-      return new DevinConnector({
-        ...(options.ownProcessGroup !== undefined ? { ownProcessGroup: options.ownProcessGroup } : {}),
-        cwd,
-        ...(options.model !== undefined ? { model: options.model } : {}),
-        ...(options.effort !== undefined ? { effort: options.effort } : {}),
-        sandboxMode: sandbox!.filesystemMode,
-        writableRoots: sandbox!.writableRoots,
-        ...(sandboxAudit !== undefined ? { sandboxAudit } : {}),
-        ...(options.env !== undefined ? { env: options.env } : {}),
-        ...(options.onSpawn !== undefined ? { onSpawn: options.onSpawn } : {}),
-        ...(boundaries.devinSpawn !== undefined ? { spawn: boundaries.devinSpawn } : {}),
-        ...(options.onEvent !== undefined ? { onEvent: options.onEvent } : {}),
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
-      }).run(options.prompt);
-    default: {
-      const exhaustive: never = options.agent;
-      throw new Error(`Unknown agent ${JSON.stringify(exhaustive)}; must be one of ${describeAgentTypes()}`);
-    }
+  };
+  // Looked up right before the start, so the run record holds what was planned next to what was really used.
+  const planned = plannedRunnerFacts({
+    ...options, cwd,
+    // An injected process boundary always takes the command line, as CodexConnector does.
+    ownProcessGroup: options.ownProcessGroup === true || boundaries.codexSpawn !== undefined,
+  });
+  const withRunner = (telemetry: ConnectorTelemetry): ConnectorTelemetry => ({ ...telemetry, runner: { planned, used: usedRunnerFacts(planned, seen) } });
+  try {
+    const result = await start();
+    return { ...result, telemetry: withRunner(result.telemetry) };
+  } catch (error) {
+    // The connectors put what they know on the error; a run that never got that far has no record to add to.
+    const failed = error as { telemetry?: ConnectorTelemetry } | null;
+    if (typeof failed === "object" && failed !== null && typeof failed.telemetry === "object") failed.telemetry = withRunner(failed.telemetry);
+    throw error;
   }
 }
 

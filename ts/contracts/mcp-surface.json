@@ -1,5 +1,5 @@
 {
-  "surface": 27,
+  "surface": 28,
   "shapeLanguage": "Same shape language as events.json. Each tool declares its request shape and one response shape per status variant; a response's status field is implicit. Undeclared keys are contract violations.",
   "errors": {
     "consumer_dispatch_bg_unsupported": {
@@ -70,7 +70,8 @@
         "telemetry?": {
           "model?": "string",
           "durationMs?": "number",
-          "effort?": "string"
+          "effort?": "string",
+          "runner?": "object"
         },
         "sandboxAudit?": "object"
       }
@@ -264,7 +265,8 @@
           "telemetry?": {
             "durationMs": "number",
             "model": "string",
-            "effort?": "string"
+            "effort?": "string",
+            "runner?": "object"
           }
         },
         "dispatchToken": "string"
@@ -390,7 +392,8 @@
           "telemetry?": {
             "durationMs": "number",
             "model": "string",
-            "effort?": "string"
+            "effort?": "string",
+            "runner?": "object"
           },
           "split?": {
             "input": "number",
@@ -1363,7 +1366,8 @@
           "telemetry": {
             "durationMs": "number",
             "model": "string",
-            "effort?": "string"
+            "effort?": "string",
+            "runner?": "object"
           },
           "sandboxAudit?": "object"
         },

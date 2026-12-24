@@ -70,6 +70,8 @@ export interface ConnectorTelemetry {
   durationMs: number;
   model: string;
   effort?: string;
+  /** What was planned for this run next to what it really used (runner-facts.ts). Absent on records of older versions. */
+  runner?: RunnerRecord;
 }
 
 export interface ConnectorResult {
@@ -135,3 +137,4 @@ export function finiteNonnegative(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 import type { SandboxPolicyAudit } from "../config/types.js";
+import type { RunnerRecord } from "./runner-facts.js";

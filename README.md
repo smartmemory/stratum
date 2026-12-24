@@ -1123,6 +1123,7 @@ stratum migrate --check <file>     # Report-only classification of a legacy v0.x
 stratum query flows                # List all persisted flows (JSON)
 stratum query flow <id>            # Full state for a single flow (JSON)
 stratum query gates                # List all pending gate steps (JSON)
+stratum query runners <file> [flow] # Per step: runner, account name, model, tools, limits, where each comes from (JSON; starts nothing)
 stratum gate approve <flow_id> <step_id> [--note "reason"]
 stratum gate reject  <flow_id> <step_id> [--note "reason"]
 stratum gate revise  <flow_id> <step_id> [--note "reason"]

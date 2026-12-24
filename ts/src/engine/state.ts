@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setPin, type LessonPin, type LessonSuppression } from "../learn/deliver.js";
 import type { PolicyRuleMap, RuleVerdict } from "../policy/types.js";
+import type { RunnerRecord } from "../connectors/runner-facts.js";
 import type { Budget } from "./ledger.js";
 
 export type StepStatus = "pending" | "ready" | "running" | "waiting_gate" | "succeeded" | "failed" | "skipped";
@@ -17,6 +18,8 @@ export interface AttemptTelemetry {
   durationMs: number;
   model: string;
   effort?: string;
+  /** Planned next to really used, cleaned on the way in. Absent on older records: read as unknown. */
+  runner?: RunnerRecord;
 }
 
 export interface ReceiptRecord {
