@@ -133,7 +133,7 @@ function semanticConsistency(candidate: PatchCandidate): Verdict {
  */
 function subsetMarginalGain(candidate: PatchCandidate, pool: string): Verdict {
   const findings: string[] = [];
-  const marker = `learn:${candidate.clusterId.slice(0, 12)}`;
+  const marker = noteMarker(candidate.clusterId);
   if (pool.includes(marker)) findings.push("pool already carries this lesson");
   else if (pool.includes(candidate.rendered.content.trim())) findings.push("pool already carries this text");
   else {
@@ -304,6 +304,24 @@ export function ledgerReceipt(entry: JournalEntry, onLegacyDigestMatch?: (resour
 export async function revertApply(applyId: string, workspaceRoot: string, options: ApplyOptions): Promise<void> {
   if (!isEnabled(options)) throw new ApplyRefused("learn apply is disabled");
   return protocolRevertApply(memoryApplyAdapter, applyId, workspaceRoot, { ...options, enabled: true });
+}
+
+/** The mark every applied note carries, so a note can be found again. */
+const noteMarker = (clusterId: string): string => `learn:${clusterId.slice(0, 12)}`;
+
+/** Where the text of a lesson still stands, and whether `revertApply` would take it out (it refuses a file changed since). */
+export async function lessonTextInNotes(workspaceRoot: string, clusterId: string): Promise<Array<{ applyId: string; targetPath: string; revertable: boolean; marker: string }>> {
+  const marker = noteMarker(clusterId);
+  const out = [];
+  for (const entry of await readJournal(workspaceRoot)) {
+    if (entry.clusterId !== clusterId || entry.state !== "applied") continue;
+    const content = await readFile(entry.targetPath, "utf8").catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return "";
+      throw error;
+    });
+    if (content.includes(marker)) out.push({ applyId: entry.applyId, targetPath: entry.targetPath, revertable: sha(content) === entry.afterDigest, marker });
+  }
+  return out;
 }
 
 export async function reconcile(workspaceRoot: string, options: ApplyOptions): Promise<ReconcileReport> {

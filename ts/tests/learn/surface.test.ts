@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -144,6 +144,84 @@ describe("stratum learn list --reviews", () => {
     expect(JSON.parse(await capture(args))).toEqual([expect.objectContaining({ kind: "retire-candidate", clusterId: lesson.clusterId })]);
     vi.stubEnv("STRATUM_LEARN_DELIVER", "");
     expect(await capture([...args, "--if-enabled"])).toBe("");
+  });
+});
+
+/** COMP-V2-ACCEPTANCE-FIXES-1, A12 F5: what the list prints is what works. */
+describe("closing a lesson with what the list shows", () => {
+  const run = async (args: string[]) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const spies = [vi.spyOn(process.stdout, "write").mockImplementation((chunk) => { out.push(String(chunk)); return true; }),
+      vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { err.push(String(chunk)); return true; })];
+    try { return { code: await learnCommand(args), out: out.join(""), err: err.join("") }; } finally { for (const spy of spies) spy.mockRestore(); }
+  };
+  /** The commands of a printed list, as a shell would hand them on. */
+  const commands = (text: string) => [...text.matchAll(/^\s+stratum learn (.+)$/gmu)]
+    .map((match) => [...match[1]!.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/gu)].map((part) => part[1] ?? part[2] ?? part[3]!));
+
+  async function openReview(s: Setup) {
+    const lesson = await stagedLesson(s);
+    const applied = await applyCandidate(lesson, { enabled: true });
+    vi.stubEnv("STRATUM_LEARN_DELIVER", "1");
+    vi.stubEnv("STRATUM_LEARN_RETIRE_REVIEW_AFTER", "1");
+    const planned = await s.call("stratum_plan", { spec: SPEC, input: {}, workspaceRoot: s.ws });
+    const dispatchToken = (planned.ready as Array<{ dispatchToken: string }>)[0]!.dispatchToken;
+    await s.call("stratum_step_done", { runId: planned.runId, stepId: "plan", dispatchToken, result: { output: { outcome: "complete" } } });
+    return { lesson, applied };
+  }
+
+  it("every command printed under a review works as it stands", async () => {
+    const s = await setup();
+    const { lesson } = await openReview(s);
+    const listed = await run(["list", "--reviews", "--flows", s.store, "--root", s.ws]);
+    const printed = commands(listed.out);
+    expect(printed.map(([verb, id]) => [verb, id])).toEqual(["retire", "retire", "dismiss", "ack"].map((verb) => [verb, lesson.clusterId.slice(0, 12)]));
+    for (const command of printed) {
+      expect(await run(command)).toMatchObject({ code: 0 });
+      if (command[0] !== "ack") expect(await run(["reactivate", lesson.clusterId.slice(0, 12), "--reason", "next one", "--root", s.ws])).toMatchObject({ code: 0 });
+    }
+  });
+
+  it("the dismiss printed under unreviewed lessons works too", async () => {
+    const s = await setup();
+    await stagedLesson(s);
+    const printed = commands((await run(["list", "--unreviewed", "--root", s.ws])).out);
+    expect(printed).toHaveLength(1);
+    expect(await run(printed[0]!)).toMatchObject({ code: 0, err: "" });
+    expect(await unreviewedLessons(s.ws)).toEqual([]);
+  });
+
+  it("refuses a short id that fits no lesson or more than one, and writes nothing", async () => {
+    const s = await setup();
+    for (const id of ["ab" + "0".repeat(62), "ab" + "1".repeat(62)]) await appendLifecycle(s.ws, { clusterId: id, kind: "ack", reason: "seen" });
+    const log = join(s.ws, ".stratum", "learn", "lifecycle.jsonl");
+    const before = await readFile(log, "utf8");
+    expect(await run(["retire", "ab", "--reason", "r", "--withdrawn", "--root", s.ws])).toMatchObject({ code: 2, err: expect.stringContaining("the start of 2 lessons") });
+    expect(await run(["dismiss", "cd", "--reason", "r", "--root", s.ws])).toMatchObject({ code: 2, err: expect.stringContaining("no lesson of this project") });
+    expect(await readFile(log, "utf8")).toBe(before);
+    expect(await run(["dismiss", "ab0", "--reason", "r", "--root", s.ws])).toMatchObject({ code: 0 });
+  });
+
+  it("after withdrawn it says that the text stays, and the command it names takes it out", async () => {
+    const s = await setup();
+    const { lesson, applied } = await openReview(s);
+    const closed = await run(["retire", lesson.clusterId.slice(0, 12), "--reason", "wrong", "--withdrawn", "--root", s.ws]);
+    expect(JSON.parse(closed.out)).toMatchObject({ clusterId: lesson.clusterId, withdrawn: true });
+    expect(closed.err).toContain("Its text stays in .stratum/learn/NOTES.md");
+    expect(closed.err).toContain(`STRATUM_LEARN_APPLY_ENABLED=1 stratum learn revert ${applied.applyId} --root ${s.ws}`);
+    vi.stubEnv("STRATUM_LEARN_APPLY_ENABLED", "1");
+    expect(await run(["revert", applied.applyId, "--root", s.ws])).toMatchObject({ code: 0 });
+    expect(await readFile(lesson.targetPath, "utf8").catch(() => "")).not.toContain(lesson.rendered.content);
+  });
+
+  it("names the entry to take out by hand when the notes have changed since", async () => {
+    const s = await setup();
+    const { lesson } = await openReview(s);
+    await writeFile(lesson.targetPath, (await readFile(lesson.targetPath, "utf8")) + "\nMy own line.\n");
+    const closed = await run(["retire", lesson.clusterId, "--reason", "wrong", "--withdrawn", "--root", s.ws]);
+    expect(closed.err).toContain(`take it out by hand: the entry with "learn:${lesson.clusterId.slice(0, 12)}"`);
+    expect(closed.err).not.toContain("learn revert");
   });
 });
 

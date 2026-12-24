@@ -1,10 +1,11 @@
 import { lessonEvidence } from "../learn/evidence.js";
-import { join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { canonicalizeRecordRoots, canonicalWorkspace } from "../learn/workspace.js";
 import { resolveLearnConfig } from "../config/learn.js";
 import { unreviewedLessons, type UnreviewedLesson } from "../learn/unreviewed.js";
-import { lessonReviews } from "../learn/outcomes.js";
-import { appendLifecycle, LifecycleError, type LifecycleKind, type LifecycleRow, type ReviewKind } from "../learn/lifecycle.js";
+import { lessonReviews, type LessonReview } from "../learn/outcomes.js";
+import { appendLifecycle, LifecycleError, readLifecycle, type LifecycleKind, type LifecycleRow, type ReviewKind } from "../learn/lifecycle.js";
 import { harvest } from "../learn/harvest.js";
 import { classify } from "../learn/classify.js";
 import {
@@ -14,7 +15,7 @@ import {
   readCandidates,
   type PatchCandidate,
 } from "../learn/candidate.js";
-import { applyCandidate, reconcile, revertApply } from "../learn/apply.js";
+import { applyCandidate, lessonTextInNotes, readJournal, reconcile, revertApply } from "../learn/apply.js";
 import { LearnEgress } from "../learn/smartmemory_egress.js";
 import { StateStore } from "../engine/state.js";
 import { lockedSave, lockedRead } from "../engine/run_lock.js";
@@ -186,7 +187,9 @@ async function listUnreviewed(root: string, args: string[]): Promise<number> {
   for (const lesson of lessons) {
     process.stdout.write(`${lesson.revisionId.slice(0, 12)}  ${lesson.claim}${lesson.guidance === undefined ? "  (note only)" : ""}\n`);
   }
-  process.stdout.write("\napply: stratum learn apply <revision>   dismiss: stratum learn dismiss <clusterId> --reason <text>\n");
+  // The id of a row is its revision, which `apply` takes; `dismiss` takes the lesson's own id, so that one is printed ready.
+  process.stdout.write("\napply: stratum learn apply <the id in front>\ndismiss:\n");
+  for (const lesson of lessons) process.stdout.write(`  ${closeCommand("dismiss", lesson.clusterId, args)}\n`);
   return 0;
 }
 
@@ -208,9 +211,62 @@ async function listReviews(root: string, args: string[]): Promise<number> {
   }
   for (const review of reviews) {
     process.stdout.write(`${review.kind.padEnd(26)} ${review.clusterId.slice(0, 12)}  ${review.detail}\n`);
+    for (const command of closingCommands(review, args)) process.stdout.write(`    ${command}\n`);
   }
-  process.stdout.write("\nclose: stratum learn <retire|dismiss|ack> <clusterId> --reason <text> [--kind <review>]\n");
+  process.stdout.write("\nOne of the commands under a review closes it.\n");
   return 0;
+}
+
+/** ` --root <dir>` as a shell takes it, when the command was asked for one folder. */
+function rootFlag(args: string[]): string {
+  const root = option(args, "root");
+  if (root === undefined) return "";
+  return ` --root ${/^[\w./-]+$/.test(root) ? root : `'${root.replaceAll("'", "'\\''")}'`}`;
+}
+
+/** A command that works as printed: the short id of the lesson, and the project folder when the list was asked for one. */
+function closeCommand(kind: LifecycleKind, clusterId: string, args: string[], extra = ""): string {
+  return `stratum learn ${kind} ${clusterId.slice(0, 12)} --reason "<why>"${extra}${rootFlag(args)}`;
+}
+
+/** What closes this review. A lesson that came back after it was retired or dismissed can only be noted or taken up again. */
+function closingCommands({ kind, clusterId }: LessonReview, args: string[]): string[] {
+  const ack = closeCommand("ack", clusterId, args, ` --kind ${kind}`);
+  if (kind === "recurred-after-retirement") return [closeCommand("reactivate", clusterId, args), ack];
+  return [
+    closeCommand("retire", clusterId, args, ' --fix-ref "<commit>"'),
+    closeCommand("retire", clusterId, args, " --withdrawn"),
+    closeCommand("dismiss", clusterId, args),
+    ack,
+  ];
+}
+
+/** The lesson a short id means, over every lesson this project knows. A full id, or text that is no id, is left to the check behind. */
+async function resolveClusterId(root: string, given: string): Promise<string> {
+  if (!/^[a-f0-9]{1,63}$/.test(given)) return given;
+  const known = new Set([
+    ...(await readCandidates(sidecarDir(root))).map((row) => row.clusterId),
+    ...(await readJournal(root)).map((entry) => entry.clusterId),
+    ...(await readLifecycle(root, () => { /* the write behind reports them */ })).rows.map((row) => row.clusterId),
+  ]);
+  const matches = [...known].filter((id) => id.startsWith(given)).sort();
+  if (matches.length === 0) throw new LifecycleError(`no lesson of this project has an id that starts with ${given}`);
+  // Closing "one of them" is how the wrong lesson goes away.
+  if (matches.length > 1) throw new LifecycleError(`${given} is the start of ${matches.length} lessons, use more of the id: ${matches.join(", ")}`);
+  return matches[0]!;
+}
+
+/** Closing a lesson stops its delivery only. Says so while its text is still in the notes, and how to take that out. */
+async function sayTextStays(root: string, clusterId: string, args: string[]): Promise<void> {
+  try {
+    for (const { applyId, targetPath, revertable, marker } of await lessonTextInNotes(root, clusterId)) {
+      process.stderr.write(`The lesson is no longer offered. Its text stays in ${relative(await realpath(root), await realpath(targetPath))}. ` + (revertable
+        ? `To take it out: STRATUM_LEARN_APPLY_ENABLED=1 stratum learn revert ${applyId}${rootFlag(args)}\n`
+        : `The file has changed since, so take it out by hand: the entry with "${marker}".\n`));
+    }
+  } catch (error) {
+    process.stderr.write(`The lesson is no longer offered. Whether its text is still in the notes could not be checked: ${error instanceof Error ? error.message : String(error)}\n`);
+  }
 }
 
 async function applyCommandLine(args: string[]): Promise<number> {
@@ -363,8 +419,10 @@ async function lifecycleCommand(kind: LifecycleKind, args: string[]): Promise<nu
     if (withdrawn) input.withdrawn = true;
     if (values.has("--kind")) input.ackKinds = [values.get("--kind") as ReviewKind];
     const root = await canonicalWorkspace(values.get("--root") ?? process.cwd());
+    input.clusterId = await resolveClusterId(root, input.clusterId);
     const row = await appendLifecycle(root, input);
     process.stdout.write(JSON.stringify(row) + "\n");
+    if (kind === "retire" || kind === "dismiss") await sayTextStays(root, row.clusterId, args);
     return 0;
   } catch (error) {
     process.stderr.write(`stratum learn ${kind}: ${error instanceof Error ? error.message : String(error)}\n`);
