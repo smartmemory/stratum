@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Added: `stratum query runners <file> [flow]` and the run view's "Ran on" section, planned next to used. The MCP surface is 28 (`telemetry.runner`).
+
 - Added: the read-only tool `stratum_retry_preview` says what a retry of a run runs again, keeps and drops.
 
 - Added: runs show their project and the version of the workflow they ran. Old runs say that it is unknown.
