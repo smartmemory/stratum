@@ -39,7 +39,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
  *   projectRoot: whether `project.root` (a path on this machine) goes out with the project's name. Default: only when the
  *     host names `allowedHosts`. The standalone server, which has no sign-in, passes false.
  */
-export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, watchIntervalMs, engineDist, loadEngine, planScratch, projectRoot = allowedHosts !== undefined }) {
+export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, watchIntervalMs, engineDist, loadEngine, planScratch, projectRoot = allowedHosts !== undefined, caller = "Stratum window" }) {
   /** What leaves here: a row, a run or a gate, its project without the path unless this host may show it. */
   const outward = (view) => {
     if (projectRoot || !view.project) return view;
@@ -110,7 +110,7 @@ export function createHandler({ flowsDir, stratumBin, staticDir, allowedHosts, w
     const file = isJs ? process.execPath : stratumBin;
     const argv = isJs ? [stratumBin, ...args] : args;
     return new Promise((done) => {
-      execFile(file, argv, { timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, STRATUM_STATE_ROOT: flowsDir } }, (error, stdout, stderr) => {
+      execFile(file, argv, { timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, STRATUM_STATE_ROOT: flowsDir, STRATUM_CALLER: caller } }, (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : -1) : 0;
         if (code !== 0 && stderr) process.stderr.write(`[stratum-ui] stratum ${args[0]} ${args[1] ?? ""} exit ${code}: ${String(stderr).slice(0, 400)}\n`);
         done({ code, stdout: String(stdout) });

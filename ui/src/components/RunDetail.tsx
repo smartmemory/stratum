@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLoad } from "../context";
 import type { DataClient, RunDetail as RunDetailData } from "../data-client";
+import { callerText } from "../model/deliveries";
 import { eventColor } from "../model/status";
 import { clockTime, money, relativeTime } from "../model/timing";
 import { DagView } from "./DagView";
 import { CopyText, EntityLink } from "../nav";
 import { Empty, ErrorLine, Expandable, LiveToggle, projectText, Spinner, StatusPill, StepLink } from "./bits";
+import { CompareWith } from "./RunCompare";
 import { StepDrawer } from "./StepDrawer";
 
 export interface RunDetailProps {
@@ -24,13 +26,17 @@ export interface RunDetailProps {
   stepId?: string | null;
   /** Called when the user selects a step (graph, drawer links, events, banner). null = the drawer closed. */
   onSelectStep?: (stepId: string | null) => void;
+  /** Host navigation to this run beside another one of the same workflow. Absent: comparing is not offered. */
+  onCompare?: (runId: string, otherId: string) => void;
+  /** What the host offers on this run (start it again), drawn under the head. The run is handed in as it was read. */
+  actions?: (run: RunDetailData) => ReactNode;
   /** Poll interval when the host's DataClient has no `subscribe`. */
   pollMs?: number;
 }
 
 const FOCUS = ["waiting_gate", "running", "failed", "ready"];
 
-export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeature, onOpenRuns, stepId, onSelectStep, pollMs = 5000 }: RunDetailProps) {
+export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeature, onOpenRuns, stepId, onSelectStep, onCompare, actions, pollMs = 5000 }: RunDetailProps) {
   const [live, setLive] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   const [eventType, setEventType] = useState("");
@@ -109,6 +115,12 @@ export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeatur
         </span>
         <LiveToggle live={live} onChange={setLive} />
       </div>
+      {(onCompare || actions) && (
+        <div className="sui-bar" data-testid="run-actions">
+          {onCompare && <CompareWith key={run.id} run={run} onCompare={(otherId) => onCompare(run.id, otherId)} />}
+          {actions?.(run)}
+        </div>
+      )}
       <ErrorLine error={error} />
 
       {waiting.length > 0 && (
@@ -158,6 +170,7 @@ export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeatur
             </select>
           </label>
         )}
+        {!run.events.some((event) => event.by) && <p className="sui-muted sui-pad">Who called was not recorded for this run.</p>}
         <ol className="sui-events">
           {[...run.events].reverse().filter((event) => !eventType || event.type === eventType).map((event, index) => (
             <li key={`${event.at}-${index}`}>
@@ -167,6 +180,11 @@ export function RunDetail({ runId, onBack, onOpenGates, onOpenFlow, onOpenFeatur
                 ? <button type="button" className="sui-link sui-mono" onClick={() => select(event.stepId!)}>{event.stepId}</button>
                 : <span />}
               <Expandable value={event.detail} />
+              {(event.by || event.delivery) && (
+                <small className="sui-event-by">
+                  {[event.by && `by ${callerText(event.by)}`, event.by && event.by.via !== "engine" && `session ${event.by.session?.slice(0, 8) ?? "not named"}`, event.delivery && `delivery ${event.delivery}`].filter(Boolean).join(" · ")}
+                </small>
+              )}
             </li>
           ))}
         </ol>

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DagView, DataClientProvider, GatesInbox, RunDetail, RunsList, StepDrawer, type DataClient } from "../src";
 // @ts-expect-error untyped Base44 JSX (its model, lib/spec.ts, is typed)
 import { FlowBuilder } from "../src/builder";
-import { App, parse, pathFor } from "../shell/App";
+import { App, comparePath, parse, pathFor } from "../shell/App";
 import { fakeClient, fakeDetail, fakeGate, persistedRun } from "./fixtures";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.location.hash = ""; });
@@ -203,9 +203,10 @@ describe("shell hash routes", () => {
   const shell = (extra: Partial<DataClient> = {}) => render(<App client={{ ...fakeClient().client, ...extra }} />);
 
   it("parse and pathFor round-trip every route", () => {
-    for (const hash of ["#/runs", "#/runs?filter=stale", "#/runs/r1", "#/runs/r1/draft", "#/gates", "#/gates?run=r1", "#/builder", "#/builder?run=r1", "#/builder?run=r1&step=draft", "#/builder?spec=my%20flow"]) {
+    for (const hash of ["#/runs", "#/runs?filter=stale", "#/runs/r1", "#/runs/r1/draft", "#/compare/r1/r2", "#/compare/r1/r2/draft", "#/gates", "#/gates?run=r1", "#/builder", "#/builder?run=r1", "#/builder?run=r1&step=draft", "#/builder?spec=my%20flow"]) {
       const route = parse(hash);
       const back = route.view === "run" ? pathFor({ kind: "run", id: route.runId, stepId: route.stepId })
+        : route.view === "compare" ? comparePath(route.runId, route.otherId, route.stepId)
         : route.view === "gates" ? pathFor({ kind: "gates", runId: route.runId })
         : route.view === "builder" ? (route.spec ? `/builder?spec=${encodeURIComponent(route.spec)}` : route.runId ? pathFor({ kind: "flow", runId: route.runId, stepId: route.stepId }) : "/builder")
         : pathFor({ kind: "runs", filter: route.filter });

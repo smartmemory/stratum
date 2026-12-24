@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DataClientProvider, GatesInbox, NavProvider, RunDetail, RunsList, type DataClient, type Nav, type NavTarget } from "../src";
+import { DataClientProvider, GatesInbox, NavProvider, RunCompare, RunDetail, RunsList, type DataClient, type Nav, type NavTarget } from "../src";
 
 // Hash routes; the components never see them, they get callbacks and a NavProvider (the same seam Compose's
 // activeView switch uses). Everything the user can pick is in the hash, so Back and reload restore it:
-//   #/runs[?filter=stale][&q=<text>]   #/runs/<id>[/<step>]   #/gates[?run=<id>]   #/builder[?run=<id>|?spec=<name>][&step=<id>]
+//   #/runs[?filter=stale][&q=<text>]   #/runs/<id>[/<step>]   #/compare/<id>/<other id>[/<step>]   #/gates[?run=<id>]   #/builder[?run=<id>|?spec=<name>][&step=<id>]
 export type Route =
   | { view: "runs"; filter?: string; query?: string }
   | { view: "run"; runId: string; stepId?: string }
+  | { view: "compare"; runId: string; otherId: string; stepId?: string }
   | { view: "gates"; runId?: string }
   | { view: "builder"; runId?: string; spec?: string; stepId?: string };
 
@@ -15,6 +16,7 @@ export function parse(hash: string): Route {
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   const params = new URLSearchParams(query);
   if (parts[0] === "runs" && parts[1]) return { view: "run", runId: parts[1], stepId: parts[2] };
+  if (parts[0] === "compare" && parts[1] && parts[2]) return { view: "compare", runId: parts[1], otherId: parts[2], stepId: parts[3] };
   if (parts[0] === "gates") return { view: "gates", runId: params.get("run") ?? undefined };
   if (parts[0] === "builder") return { view: "builder", runId: params.get("run") ?? undefined, spec: params.get("spec") ?? undefined, stepId: params.get("step") ?? undefined };
   return { view: "runs", filter: params.get("filter") ?? undefined, query: params.get("q") ?? undefined };
@@ -25,6 +27,8 @@ const query = (entries: Array<[string, string | null | undefined]>) => {
   const kept = entries.filter((entry): entry is [string, string] => !!entry[1]);
   return kept.length ? `?${kept.map(([key, value]) => `${key}=${enc(value)}`).join("&")}` : "";
 };
+
+export const comparePath = (runId: string, otherId: string, stepId?: string) => `/compare/${enc(runId)}/${enc(otherId)}${stepId ? `/${enc(stepId)}` : ""}`;
 
 /** The hash path for a target, or null when this shell has no page for it (a feature lives in the host app). */
 export function pathFor(target: NavTarget): string | null {
@@ -78,7 +82,7 @@ export function App({ client }: { client: DataClient }) {
     return () => clearInterval(timer);
   }, [refresh, route.view]);
 
-  const tab = route.view === "run" ? "runs" : route.view;
+  const tab = route.view === "run" || route.view === "compare" ? "runs" : route.view;
   const openRun = useMemo(() => (id: string, stepId?: string) => go(pathFor({ kind: "run", id, stepId })!), [go]);
   return (
     <DataClientProvider client={client}>
@@ -115,6 +119,17 @@ export function App({ client }: { client: DataClient }) {
                 onOpenRuns={() => go("/runs")}
                 onOpenGates={(runId) => go(pathFor({ kind: "gates", runId })!)}
                 onOpenFlow={(runId, stepId) => go(pathFor({ kind: "flow", runId, stepId })!)}
+                onCompare={(runId, otherId) => go(comparePath(runId, otherId))}
+              />
+            )}
+            {route.view === "compare" && (
+              <RunCompare
+                key={`${route.runId} ${route.otherId}`}
+                runId={route.runId}
+                otherId={route.otherId}
+                stepId={route.stepId ?? null}
+                onSelectStep={(stepId) => go(comparePath(route.runId, route.otherId, stepId))}
+                onOpenRun={openRun}
               />
             )}
             {route.view === "gates" && (

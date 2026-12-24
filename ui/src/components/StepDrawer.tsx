@@ -7,6 +7,7 @@ import { clockTime, formatDuration, money, preview, stepTiming } from "../model/
 import { EntityLink, useNav } from "../nav";
 import { Expandable, fullText, StatusPill, StepLink } from "./bits";
 import { RunnerFactsView } from "./RunnerFacts";
+import { StepCalls } from "./StepCalls";
 
 export interface StepDrawerProps {
   step: StepSpec;
@@ -23,7 +24,7 @@ export interface StepDrawerProps {
   onOpenFlow?: (stepId: string) => void;
 }
 
-function Json({ value }: { value: unknown }) {
+export function Json({ value }: { value: unknown }) {
   const text = useMemo(() => {
     const raw = typeof value === "string" ? value : JSON.stringify(value, null, 2);
     return raw.length > 20_000 ? `${raw.slice(0, 20_000)}\n… (${raw.length - 20_000} more characters)` : raw;
@@ -128,6 +129,8 @@ export function StepDrawer({ step, state, events, onClose, runId, onSelectStep, 
           </table>
         )}
       </section>
+
+      <StepCalls stepId={step.id} events={events} />
 
       {ran && (
         <section className="sui-section">
