@@ -394,6 +394,8 @@ export function detail(run) {
       const view = { at: event.at, type: event.type };
       if (event.stepId !== undefined) view.stepId = event.stepId;
       if (event.detail !== undefined) view.detail = event.detail;
+      if (event.by !== undefined) view.by = event.by;
+      if (event.delivery !== undefined) view.delivery = event.delivery;
       return view;
     }),
     maxRounds: typeof flow?.max_rounds === "number" ? flow.max_rounds : null,

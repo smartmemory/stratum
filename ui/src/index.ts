@@ -3,6 +3,8 @@ export * from "./data-client";
 export { DataClientProvider, useDataClient, useOptionalDataClient, useLoad, useHost } from "./context";
 export { RunsList, type RunsListProps } from "./components/RunsList";
 export { RunDetail, type RunDetailProps } from "./components/RunDetail";
+export { RunCompare, type RunCompareProps } from "./components/RunCompare";
+export { compareRuns, firstDifference, firstTurn, type CompareRow, type Difference } from "./model/compare";
 export { DagView, type DagViewProps } from "./components/DagView";
 export { StepDrawer, type StepDrawerProps } from "./components/StepDrawer";
 export { GatesInbox, GateCard, type GatesInboxProps } from "./components/GatesInbox";

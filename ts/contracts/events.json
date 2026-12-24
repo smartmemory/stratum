@@ -1,11 +1,13 @@
 {
-  "events": 7,
+  "events": 8,
   "shapeLanguage": "Each kind maps to the full event payload shape minus the implicit {at: string, type: string}. Leaf types: number|string|boolean|object|array|null|any, unions with '|', optional keys end in '?', nested objects are declared inline. Undeclared keys are contract violations.",
   "kinds": {
-    "planned": {},
-    "ready": { "stepId": "string", "detail": { "attempt": "number", "lessons?": { "$array": "string" }, "lessonsSuppressed?": { "$array": { "revisionId": "string", "reason": "string" } } } },
+    "planned": { "by?": { "via": "string", "name?": "string", "version?": "string", "session?": "string", "connection?": "string" } },
+    "ready": { "stepId": "string", "by?": { "via": "string", "name?": "string", "version?": "string", "session?": "string", "connection?": "string" }, "delivery?": "string", "detail": { "attempt": "number", "lessons?": { "$array": "string" }, "lessonsSuppressed?": { "$array": { "revisionId": "string", "reason": "string" } } } },
     "result": {
       "stepId": "string",
+      "by?": { "via": "string", "name?": "string", "version?": "string", "session?": "string", "connection?": "string" },
+      "delivery?": "string",
       "detail": {
         "attempt": "number",
         "result?": "any",
@@ -31,19 +33,21 @@
       "detail": { "target": "string", "failure": { "attempt": "number", "reason": "string" } }
     },
     "skipped": { "stepId": "string", "detail?": { "reason?": "string" } },
-    "resumed": {},
+    "resumed": { "by?": { "via": "string", "name?": "string", "version?": "string", "session?": "string", "connection?": "string" } },
     "completed": { "detail": { "output": "any" } },
     "failed": { "detail": { "attempt": "number", "reason": "string" } },
     "budget_exhausted": { "detail": { "attempt": "number", "reason": "string" } },
-    "gate_waiting": { "stepId": "string" },
-    "gate_resolved": { "stepId": "string", "detail": { "decision": "string", "target": "string|null", "note?": "string" } },
-    "fanout_item_ready": { "stepId": "string", "detail": { "itemIndex": "number", "lessons?": { "$array": "string" }, "lessonsSuppressed?": { "$array": { "revisionId": "string", "reason": "string" } } } },
+    "gate_waiting": { "stepId": "string", "delivery?": "string" },
+    "gate_resolved": { "stepId": "string", "by?": { "via": "string", "name?": "string", "version?": "string", "session?": "string", "connection?": "string" }, "delivery?": "string", "detail": { "decision": "string", "target": "string|null", "note?": "string" } },
+    "fanout_item_ready": { "stepId": "string", "by?": { "via": "string", "name?": "string", "version?": "string", "session?": "string", "connection?": "string" }, "delivery?": "string", "detail": { "itemIndex": "number", "lessons?": { "$array": "string" }, "lessonsSuppressed?": { "$array": { "revisionId": "string", "reason": "string" } } } },
     "fanout_item_dispatched": {
       "stepId": "string",
       "detail": { "itemIndex": "number", "stage": "number", "attempt": "number", "lessons?": { "$array": "string" }, "lessonsSuppressed?": { "$array": { "revisionId": "string", "reason": "string" } } }
     },
     "fanout_attempt_result": {
       "stepId": "string",
+      "by?": { "via": "string", "name?": "string", "version?": "string", "session?": "string", "connection?": "string" },
+      "delivery?": "string",
       "detail": {
         "itemIndex": "number",
         "stage": "number",

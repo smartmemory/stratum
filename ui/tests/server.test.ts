@@ -152,6 +152,30 @@ describe("HTTP handler (server/handler.mjs)", () => {
   });
 });
 
+describe("who decided (server/handler.mjs)", () => {
+  // name | handler option | the name the CLI is started with
+  it.each([["the window itself", {}, "Stratum window"], ["a host that mounts it", { caller: "Compose" }, "Compose"]])("a gate decision names %s", async (_name, options, expected) => {
+    const dir = mkdtempSync(join(tmpdir(), "stratum-ui-caller-"));
+    const bin = join(dir, "stratum.cjs");
+    writeFileSync(join(dir, "run-aaaa1111.json"), JSON.stringify(persistedRun()));
+    writeFileSync(bin, "process.stdout.write(JSON.stringify({ error: { code: 'INVALID', message: 'called by ' + process.env.STRATUM_CALLER } })); process.exitCode = 1;");
+    const handler = createHandler({ flowsDir: dir, stratumBin: bin, ...options });
+    const server = createServer((req, res) => void handler(req, res));
+    try {
+      await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+      const answer = await (await fetch("http://127.0.0.1:" + (server.address() as { port: number }).port + "/api/gates/run-aaaa1111/approve/approve", {
+        method: "POST", body: JSON.stringify({ gateToken: "t" }), headers: { "content-type": "application/json" },
+      })).json();
+      expect(answer.message).toBe("called by " + expected);
+    } finally {
+      handler.close();
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("whose run it is, and runs that cannot be read (server/handler.mjs)", () => {
   const ROOT = "/Users/someone/work/shop";
   const cleanups: Array<() => void | Promise<unknown>> = [];

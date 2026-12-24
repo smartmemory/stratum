@@ -146,12 +146,25 @@ export interface StepStateView {
   sub?: { steps: Record<string, StepStateView>; rounds?: number };
 }
 
+/** Who asked the engine for something, as far as they said so. A part that is missing was not named by anybody. */
+export interface RunCaller {
+  via: "mcp" | "cli" | "engine";
+  name?: string;
+  version?: string;
+  session?: string;
+  connection?: string;
+}
+
 /** Engine AuditEvent (`state.ts:203-210`). `type` is open: the engine adds kinds over time. */
 export interface RunEvent {
   at: string;
   type: string;
   stepId?: string;
   detail?: unknown;
+  /** Whose call led to the entry. Missing on older runs: nobody recorded it. */
+  by?: RunCaller;
+  /** The same short mark on the entry that handed a step out and on the answer to it. */
+  delivery?: string;
 }
 
 export interface RunDetail extends RunSummary {

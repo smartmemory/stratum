@@ -188,3 +188,31 @@ a.sui-chip:hover, button.sui-chip:hover { color: var(--sui-fg); border-color: va
 .sui-runner th:first-child { width: 96px; }
 .sui-runner tbody th { padding: 5px 12px; border-top: 1px solid color-mix(in srgb, var(--sui-border) 60%, transparent); vertical-align: top; text-transform: none; letter-spacing: 0; font-size: 10px; }
 .sui-runner small { display: block; font-size: 10.5px; }
+.sui-event-by { grid-column: 1 / -1; color: var(--sui-muted); font-family: var(--sui-mono); font-size: 10.5px; overflow-wrap: anywhere; }
+
+/* Two runs beside each other */
+.sui-compare-body { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); min-height: 0; overflow: auto; }
+.sui-compare-steps { border-right: 1px solid var(--sui-border); }
+.sui-compare-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 4px 8px; align-items: start; padding: 8px 12px; border-bottom: 1px solid var(--sui-border); border-left: 3px solid transparent; }
+.sui-compare-row > span { min-width: 0; overflow-wrap: anywhere; }
+.sui-compare-head .sui-link { margin-right: 6px; }
+.sui-compare-row small { display: block; font-size: 11px; }
+.sui-compare-row[data-compare-step] { cursor: pointer; }
+.sui-compare-row[data-compare-step]:hover, .sui-compare-row[aria-current] { background: color-mix(in srgb, var(--sui-muted-bg) 60%, transparent); }
+.sui-compare-row[data-first] { border-left-color: var(--stratum-waiting, #a78bfa); }
+.sui-compare-mark { color: var(--sui-muted); }
+.sui-compare-row[data-first] .sui-compare-mark { color: var(--stratum-waiting, #a78bfa); }
+.sui-compare .sui-pill[data-status="skipped"] { border-style: dashed; }
+.sui-compare-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-content: start; }
+.sui-compare-sides > .sui-strong { grid-column: 1 / -1; }
+.sui-compare-side { min-width: 0; border-top: 1px solid var(--sui-border); }
+.sui-compare-side + .sui-compare-side { border-left: 1px solid var(--sui-border); }
+.sui-compare-pick { display: inline-flex; max-width: 100%; gap: 6px; }
+.sui-compare-pick .sui-input { min-width: 0; max-width: 100%; }
+@media (max-width: 900px) { .sui-compare-body { grid-template-columns: 1fr; } .sui-compare-steps { border-right: 0; } }
+@media (max-width: 600px) {
+  .sui-compare-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .sui-compare-row > :first-child { grid-column: 1 / -1; }
+  .sui-compare-sides { grid-template-columns: 1fr; }
+  .sui-compare-side + .sui-compare-side { border-left: 0; }
+}

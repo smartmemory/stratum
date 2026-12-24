@@ -26,6 +26,14 @@ describe("what looks like a password or key is not shown", () => {
     expect(view.steps[0]).toMatchObject({ do: "write password=keep-in-the-spec down" });
   });
 
+  it("who called and the delivery reach the page, a key in a name does not", () => {
+    const by = { via: "mcp", name: "claude-code", session: "s-1" };
+    const stored = { ...run({}), events: [{ at: "2026-12-24T00:00:00Z", type: "result", stepId: "token", detail: {}, by, delivery: "a1b2c3" }, { at: "2026-12-24T00:00:00Z", type: "planned", by: { via: "cli", name: KEY } }] };
+    const { events } = detail(stored) as { events: unknown[] };
+    expect(events[0]).toMatchObject({ by, delivery: "a1b2c3" });
+    expect(JSON.stringify(events)).not.toContain(KEY);
+  });
+
   it("ordinary answers read as before", () => {
     const output = { tokens: 5200, tokenCount: "12", note: "sk-learn was used, the bearer of news and three tokens", commit: "9e7a5ff".repeat(5), password: null, author: "x" };
     const view = detail(run(output));

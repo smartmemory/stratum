@@ -126,7 +126,7 @@ describe("STRAT-LEARN-COST frozen contract declarations", () => {
   });
 
   it("freezes events 7 and validates every newly declared event shape strictly", async () => {
-    expect((await eventContract()).events).toBe(7);
+    expect((await eventContract()).events).toBe(8);
     await expect(assertEvent({
       at: "2026-08-30T00:00:00.000Z",
       type: "usage_debit",
