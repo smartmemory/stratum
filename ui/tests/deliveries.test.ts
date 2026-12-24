@@ -49,6 +49,43 @@ describe("handing out and answer of a step", () => {
     expect(callerText(list[0]!.answeredBy)).toBe("unknown");
   });
 
+  it("gives a marked answer to the one open handing-out from before marks", () => {
+    expect(deliveriesOf("work", [
+      { at: at(1), type: "ready", stepId: "work", detail: { attempt: 1 } },
+      { at: at(2), type: "result", stepId: "work", detail: { attempt: 1 }, by: claude, delivery: "aa" },
+      { at: at(3), type: "ready", stepId: "work", detail: { attempt: 2 }, by: claude, delivery: "bb" },
+    ])).toEqual([
+      { attempt: 1, mark: "aa", handedAt: at(1), answeredAt: at(2), answeredBy: claude, outcome: "taken" },
+      { attempt: 2, mark: "bb", handedAt: at(3), handedBy: claude },
+    ]);
+  });
+
+  it("does not guess between two open handings-out from before marks", () => {
+    const rows = (events: RunEvent[]) => deliveriesOf("work", events).map((entry) => [entry.mark, entry.handedAt, entry.answeredAt]);
+    expect(rows([
+      { at: at(1), type: "ready", stepId: "work" },
+      { at: at(2), type: "ready", stepId: "work" },
+      { at: at(3), type: "result", stepId: "work", delivery: "aa" },
+    ])).toEqual([[undefined, at(1), undefined], [undefined, at(2), undefined], ["aa", undefined, at(3)]]);
+    // Each item of a fan-out has its own: one open handing-out per item is no guess.
+    expect(rows([
+      { at: at(1), type: "fanout_item_ready", stepId: "work", detail: { itemIndex: 0 } },
+      { at: at(2), type: "fanout_item_ready", stepId: "work", detail: { itemIndex: 1 } },
+      { at: at(3), type: "fanout_attempt_result", stepId: "work", detail: { itemIndex: 1 }, delivery: "aa" },
+    ])).toEqual([[undefined, at(1), undefined], ["aa", at(2), at(3)]]);
+  });
+
+  it("leaves the unmarked one open when the answer's mark was handed out elsewhere in the log", () => {
+    const list = deliveriesOf("work", [
+      { at: at(1), type: "ready", stepId: "work" },
+      { at: at(2), type: "ready", stepId: "work", delivery: "aa" },
+      { at: at(3), type: "result", stepId: "work", delivery: "aa" },
+      { at: at(4), type: "result", stepId: "work", delivery: "aa" },
+    ]);
+    expect(list[0]).toEqual({ handedAt: at(1) });
+    expect(list).toHaveLength(3);
+  });
+
   it("says what was decided at a gate", () => {
     expect(deliveriesOf("gate", [
       { at: at(1), type: "gate_waiting", stepId: "gate", delivery: "aa" },

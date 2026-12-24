@@ -3,7 +3,8 @@ import type { RunCaller, RunEvent } from "../data-client";
 /**
  * One handing-out of a step (or of one item of it) and the answer to it, read from the run's own log. An answer belongs
  * to the handing-out that carries its mark. Older runs have no marks: there the answer belongs to the last one still open,
- * and who called stays unknown.
+ * and who called stays unknown. A step handed out before marks and answered with one is the only open handing-out without
+ * a mark; with several of them nothing is guessed.
  */
 export interface Delivery {
   attempt?: number;
@@ -40,7 +41,10 @@ export function deliveriesOf(stepId: string, events: RunEvent[]): Delivery[] {
       });
     } else if (ANSWERED.has(event.type)) {
       const open = out.filter((entry) => entry.answeredAt === undefined && entry.itemIndex === detail.itemIndex);
-      const match = event.delivery ? open.find((entry) => entry.mark === event.delivery) : open.filter((entry) => !entry.mark).at(-1);
+      const unmarked = open.filter((entry) => !entry.mark);
+      const known = event.delivery !== undefined && out.some((entry) => entry.mark === event.delivery);
+      const match = !event.delivery ? unmarked.at(-1)
+        : known ? open.find((entry) => entry.mark === event.delivery) : unmarked.length === 1 ? unmarked[0] : undefined;
       const entry = match ?? {};
       if (!match) out.push(entry);
       entry.answeredAt = event.at;
