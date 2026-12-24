@@ -227,6 +227,18 @@ export interface CommandRecord {
   timeoutMs: number;
 }
 
+/** Who asked the engine for something, as far as they said so. A part nobody named is absent, never guessed. */
+export interface Caller {
+  via: "mcp" | "cli" | "engine";
+  /** The program that called, by the name it gives itself; "stratum" for the engine's own work. */
+  name?: string;
+  version?: string;
+  /** The agent session the program works for. */
+  session?: string;
+  /** One start of the server process that took the call: calls with the same value came over the same connection. */
+  connection?: string;
+}
+
 export interface AuditEvent {
   at: string;
   type: "planned" | "ready" | "result" | "judged" | "routed" | "skipped" | "resumed" | "completed" | "failed" | "budget_exhausted"
@@ -235,6 +247,11 @@ export interface AuditEvent {
     | "usage_debit" | "step_reset" | "checkpoint_reverted" | "carry_updated" | "flow_cancelled" | "sandbox_policy" | "command_interrupted";
   stepId?: string;
   detail?: unknown;
+  /** Whose call led to this entry. Absent on old runs and where nobody said who calls. */
+  by?: Caller;
+  /** Which handing-out of the step this entry belongs to: the same short mark on the entry that handed the work out
+   *  and on the answer to it. Made from the token of that round, which itself is never written here. */
+  delivery?: string;
 }
 
 export type CheckpointSnapshot = Pick<PersistedRun,

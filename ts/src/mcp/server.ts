@@ -15,6 +15,8 @@ import { AGENT_TYPES, describeAgentTypes } from "../connectors/base.js";
 import type { AgentType, CodexSandboxMode, ConnectorEventHandler } from "../connectors/base.js";
 import type { CodexApprovalPolicy } from "../config/types.js";
 import { CheckpointOperationError, InputValidationError, SpecValidationError, StratumEngine, type AuditTrail, type BgFlowPollResponse, type EngineResponse, type FlowPollResponse } from "../engine/engine.js";
+import { mcpCaller } from "../engine/caller.js";
+import type { Caller } from "../engine/state.js";
 import { cancelFlow, EMPTY_AGENTS } from "../engine/flow_cancel.js";
 import type { AgentCancelSummary } from "../connectors/foreground_registry.js";
 import { createEvaluator } from "../eval/expr.js";
@@ -91,7 +93,7 @@ export function judgeBackend(env: NodeJS.ProcessEnv = process.env): "openai" | "
   return env.OPENAI_API_KEY ? "openai" : "codex";
 }
 
-function defaultEngine(stateRoot?: string): StratumEngine {
+function defaultEngine(stateRoot?: string, caller?: () => Caller | undefined): StratumEngine {
   const backend = judgeBackend();
   const judge = backend === "openai"
     ? (predicate: Parameters<typeof evaluateJudged>[0], context: Parameters<typeof evaluateJudged>[1]) => evaluateJudged(predicate, context)
@@ -105,6 +107,7 @@ function defaultEngine(stateRoot?: string): StratumEngine {
     evaluator: createEvaluator(),
     judge,
     evaluateRunner: createEvaluateRunner(),
+    caller: caller ?? (() => mcpCaller(undefined)),
   });
 }
 
@@ -674,9 +677,11 @@ export async function createMcpServer(dependencies: McpDependencies = {}): Promi
 }
 
 export async function serveStdio(): Promise<void> {
-  const engine = defaultEngine();
+  // The client says its name when it connects, after the engine is built: ask for it at every call.
+  let server: Server | undefined;
+  const engine = defaultEngine(undefined, () => mcpCaller(server?.getClientVersion()));
   await engine.rehydrateBgFlows();
-  const server = await createMcpServer({ engine });
+  server = await createMcpServer({ engine });
   await server.connect(new StdioServerTransport());
 }
 

@@ -1,3 +1,4 @@
+import { cliCaller } from "../engine/caller.js";
 import { StratumEngine } from "../engine/engine.js";
 import { cancelFlow, type CancelFailure } from "../engine/flow_cancel.js";
 import { StateStore } from "../engine/state.js";
@@ -18,7 +19,7 @@ export async function flowCommand(args: string[]): Promise<number> {
   }
   const runId = args[1]!;
   const root = process.env.STRATUM_STATE_ROOT || new StateStore().root;
-  const engine = new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), evaluateRunner: createEvaluateRunner() });
+  const engine = new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), caller: () => cliCaller(), evaluateRunner: createEvaluateRunner() });
   try {
     const ack = await cancelFlow(engine, runId);
     // R1-8: an already-terminal flow is a SUCCESS, not a conflict. The caller asked for the

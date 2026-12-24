@@ -1,4 +1,5 @@
 import { readdir } from "node:fs/promises";
+import { cliCaller } from "../engine/caller.js";
 import { StratumEngine } from "../engine/engine.js";
 import { type PersistedRun, StateStore } from "../engine/state.js";
 import { createEvaluator } from "../eval/expr.js";
@@ -347,7 +348,7 @@ export async function gateCommand(args: string[]): Promise<number> {
     // resolve-time audit fetch. A stale token (the gate advanced to a new round
     // since the human observed it) is rejected by the engine's gate fencing,
     // surfaced below as an INVALID error, instead of being silently rebound.
-    const result = await new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), evaluateRunner: createEvaluateRunner() })
+    const result = await new StratumEngine({ stateRoot: root, evaluator: createEvaluator(), caller: () => cliCaller(), evaluateRunner: createEvaluateRunner() })
       .gateResolve(parsed.flowId, parsed.stepId, decision, parsed.token, undefined, parsed.note);
     const noted = parsed.note !== undefined ? { note: parsed.note } : {};
     // Python result vocabulary, decided from the GATE'S OWN ROUTE, never from

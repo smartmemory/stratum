@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,12 +34,24 @@ import { commandFiles, earlierCommandResult, endEarlierCommand, removeCommandFil
 import { acquireRunLock, cancelLockWaitMs, readDriverLeaseSync, releaseDriverLeaseSync, writeDriverLeaseSync, type RunLockOptions } from "./run_lock.js";
 import { cleanRunnerRecord } from "../connectors/runner-facts.js";
 import { buildReceipt, findReceipt, ReceiptValidationError, spineSpent, type ReceiptInput } from "./receipts.js";
-import { assertRunId, type AttemptRecord, type AttemptTelemetry, type AuditEvent, burnIssuances, type CarryEntry, type CarryProvenance, type CommandRecord, type FailureContext, type FanoutItemState, type FanoutState, type GateNote, type PersistedRun, type ReceiptRecord, type RunStatus, StateStore, type StepState } from "./state.js";
+import { assertRunId, type AttemptRecord, type AttemptTelemetry, type AuditEvent, burnIssuances, type Caller, type CarryEntry, type CarryProvenance, type CommandRecord, type FailureContext, type FanoutItemState, type FanoutState, type GateNote, type PersistedRun, type ReceiptRecord, type RunStatus, StateStore, type StepState } from "./state.js";
 
 const execFileAsync = promisify(execFile);
 /** COMP-TUI-4-1: reported fanout failures that cannot change on a retry (same item, same files_owned). Compose prefixes
  *  an ownership violation with its finding code (compose lib/consumer-fanout.js). */
 const DETERMINISTIC_REPORTED_FAILURE = /^FILES_OWNED_VIOLATION\b/;
+
+/** What the engine does by itself: steps it works out, items and background runs it drives. */
+const ENGINE_CALLER: Caller = { name: "stratum", via: "engine" };
+
+/** One call into the engine: who made it and, once checked, the answer it brought. */
+interface EngineCall {
+  caller?: Caller;
+  report?: { stepId: string; attempt: number; itemIndex?: number; delivery: string };
+}
+
+/** A short mark of one handing-out. The token itself is the right to answer and stays out of the log. */
+const deliveryMark = (token: string): string => createHash("sha256").update(token).digest("hex").slice(0, 12);
 
 type BudgetVerdict = "flow" | "subflow" | "task";
 type SettledReceiptRecord = ReceiptRecord & { budgetVerdict?: "ok" | BudgetVerdict };
@@ -326,6 +339,9 @@ export interface StratumEngineOptions {
   learnEgress?: LearnEgressDriver;
   /** Runtime seams for the real LearnEgress driver. */
   learnEgressOptions?: LearnEgressRuntimeOptions;
+  /** Who is calling, asked at every call because an MCP client names itself only after it connected.
+   *  Left out: the log says nothing about callers, as before. */
+  caller?: () => Caller | undefined;
   /** Cross-process run-lock seams (timeouts, identity oracle). Tests inject here. */
   lockOptions?: RunLockOptions;
   /** Test seams for the pin transaction. `beforePin` runs after a candidate run is enumerated
@@ -448,6 +464,8 @@ export class StratumEngine {
   private readonly driverLeases = new Map<string, string>();
   private readonly lockOptions: RunLockOptions;
   private readonly hooks: NonNullable<StratumEngineOptions["hooks"]>;
+  private readonly caller?: () => Caller | undefined;
+  private readonly calls = new AsyncLocalStorage<EngineCall>();
   private readonly identity: (pid: number, startTime: string) => Promise<"alive" | "dead" | "unknown">;
   private selfStartTime?: string;
   private readonly selfIdentityReady: Promise<void>;
@@ -457,6 +475,7 @@ export class StratumEngine {
     this.learnInline = new LearnInline(this.store.root);
     this.lockOptions = options.lockOptions ?? {};
     this.hooks = options.hooks ?? {};
+    if (options.caller) this.caller = options.caller;
     this.identity = this.lockOptions.identity ?? processIdentity;
     this.selfIdentityReady = (this.lockOptions.selfStartTime ?? (() => procStartTime(process.pid)))()
       .then((value) => { if (value !== undefined) this.selfStartTime = value; })
@@ -615,8 +634,20 @@ export class StratumEngine {
     await this.learnEgress.close();
   }
 
+  /** Run `action` as the caller of this moment, so what it writes to the log carries their name. */
+  private called<T>(action: () => T): T {
+    if (this.caller === undefined) return action();
+    const caller = this.caller();
+    return this.calls.run({ ...(caller !== undefined ? { caller } : {}) }, action);
+  }
+
+  /** Run `action` as the engine's own work: nobody waits for what it hands out. */
+  private asEngine<T>(action: () => T): T {
+    return this.caller === undefined ? action() : this.calls.run({ caller: ENGINE_CALLER }, action);
+  }
+
   async plan(specInput: unknown, input: unknown, options: PlanOptions = {}): Promise<RevisionedEngineResponse> {
-    return this.planRun(specInput, input, options, false);
+    return this.called(() => this.planRun(specInput, input, options, false));
   }
 
   private async planRun(specInput: unknown, input: unknown, options: PlanOptions, background: boolean): Promise<RevisionedEngineResponse> {
@@ -656,7 +687,7 @@ export class StratumEngine {
     const run: PersistedRun = {
       id: randomUUID(), spec: effectiveSpec, revisionDigest: digest(effectiveSpec), generationCounter: 0,
       input: entryInput, flowName, status: "running", flowSpent: {}, steps,
-      events: [{ at: now(), type: "planned" }],
+      events: [{ at: now(), type: "planned", ...this.callFields("planned") }],
       ...policyFields,
       // Canonicalize at plan time: a relative root must never re-resolve against a
       // different process cwd after restart.
@@ -666,10 +697,11 @@ export class StratumEngine {
     // minted above, and acquireRunLock mkdir -p's the state root, so the lock may legitimately
     // precede the run file's existence. The advance must be inside too: it is what issues the
     // first dispatch tokens.
-    return this.withRunLock(run.id, async () => {
+    const first = () => this.withRunLock(run.id, async () => {
       await this.persist(run);
       return this.withRevisionDigest(await this.advance(run, effectiveValidation.value, effectiveValidation.contracts), run);
     });
+    return background ? this.asEngine(first) : first();
   }
 
   /** The entry flow's input as its contract reads it. Planning and the retry preview must see the same value. */
@@ -685,6 +717,10 @@ export class StratumEngine {
   }
 
   async flowRunBg(specInput: unknown, input: unknown, options: PlanOptions = {}): Promise<{ runId: string; status: "running" }> {
+    return this.called(() => this.flowRunBgCall(specInput, input, options));
+  }
+
+  private async flowRunBgCall(specInput: unknown, input: unknown, options: PlanOptions): Promise<{ runId: string; status: "running" }> {
     const validation = validateSpec(specInput);
     if (!validation.ok) throw new SpecValidationError(validation.errors);
     for (const [flowName, flow] of Object.entries(validation.value.flows)) {
@@ -825,7 +861,7 @@ export class StratumEngine {
     // finished bg run (completed/failed/budget_exhausted) falls through, where
     // stepDone raises the normal "not awaiting" error anyway.
     this.assertExternalMutationAllowed(runId, "stepDone");
-    return this.stepDoneOwned(runId, stepId, result, undefined, dispatchToken);
+    return this.called(() => this.stepDoneOwned(runId, stepId, result, undefined, dispatchToken));
   }
 
   /** Lock-wrapped stepDone used by the bg driver itself, bypassing the
@@ -861,6 +897,7 @@ export class StratumEngine {
     }
 
     const attempt = state.attempts.length + 1;
+    this.reported({ stepId: this.scopedId(scope, step.id), attempt }, dispatchToken);
     this.recordSandboxPolicyAudit(run, result.sandboxAudit, this.scopedId(scope, step.id), { attempt });
     const telemetry = result.telemetry;
     if (!validConnectorTelemetry(telemetry)) {
@@ -1054,6 +1091,10 @@ export class StratumEngine {
 
   async revert(runId: string, label: string): Promise<RevertResponse> {
     this.assertExternalMutationAllowed(runId, "revert");
+    return this.called(() => this.revertCall(runId, label));
+  }
+
+  private async revertCall(runId: string, label: string): Promise<RevertResponse> {
     return await this.withRunLock(runId, async () => {
       const run = await this.loadCheckpointRun(runId);
       this.assertCancelledCheckpointRefusal(run, "revert");
@@ -1108,11 +1149,11 @@ export class StratumEngine {
     // work to a second executor while the driver's dispatch is still running.
     // Python returns bg_owned here (server.py:1057); cancelled runs stay abandoned.
     this.assertExternalMutationAllowed(runId, "resume");
-    return this.withRunLock(runId, async () => {
+    return this.called(() => this.withRunLock(runId, async () => {
       const response = await this.resumeLocked(runId);
       const run = await this.loadRun(runId);
       return this.withRevisionDigest(response, run);
-    });
+    }));
   }
 
   private async resumeLocked(runId: string): Promise<EngineResponse> {
@@ -1362,6 +1403,10 @@ export class StratumEngine {
   }
 
   async gateResolve(runId: string, stepId: string, decision: "approve" | "revise" | "kill", gateToken: string, userId?: string, note?: string): Promise<EngineResponse> {
+    return this.called(() => this.gateResolveCall(runId, stepId, decision, gateToken, userId, note));
+  }
+
+  private async gateResolveCall(runId: string, stepId: string, decision: "approve" | "revise" | "kill", gateToken: string, userId?: string, note?: string): Promise<EngineResponse> {
     // A PAUSED background flow resolves its gate and re-kicks its driver in ONE locked
     // transaction, and the driver lease is claimed FIRST (F1). Resolving the gate first —
     // even in its own earlier locked section — consumed and PERSISTED the gate token before
@@ -1512,7 +1557,7 @@ export class StratumEngine {
         // Rounds exhaustion terminalises the run deliberately; it is the one preflight
         // outcome that mutates, and nothing runs after it.
         delete state.gateToken;
-        this.event(run, "gate_resolved", stepId, resolution);
+        this.event(run, "gate_resolved", stepId, resolution, gateToken);
         return scope.parent
           ? this.failScope(run, validated.value, validated.contracts, scope, "gate revision rounds exhausted")
           : this.terminalFailure(run, { attempt: 0, reason: "gate revision rounds exhausted" });
@@ -1527,7 +1572,7 @@ export class StratumEngine {
     // ---- END PREFLIGHT; EVERYTHING BELOW MUTATES ----------------------------
 
     delete state.gateToken;
-    this.event(run, "gate_resolved", stepId, resolution);
+    this.event(run, "gate_resolved", stepId, resolution, gateToken);
     if (decision === "kill") {
       state.status = "succeeded";
       if (target === null) {
@@ -1612,7 +1657,11 @@ export class StratumEngine {
   // mutation surface — a session polls (flowBgPoll) and resolves gates
   // (gateResolve), but must NOT externally call stepDone on it. The defensive
   // epoch-bound settlement below rejects any result dispatched before a revise.
-  private async driveBg(runId: string, initial: EngineResponse): Promise<void> {
+  private driveBg(runId: string, initial: EngineResponse): Promise<void> {
+    return this.asEngine(() => this.driveBgLoop(runId, initial));
+  }
+
+  private async driveBgLoop(runId: string, initial: EngineResponse): Promise<void> {
     const bg = this.bgFlows.get(runId);
     if (!bg) return;
     let response = initial;
@@ -1903,7 +1952,7 @@ export class StratumEngine {
         if (step.gate !== undefined) {
           state.status = "waiting_gate";
           state.gateToken = randomUUID();
-          this.event(run, "gate_waiting", this.scopedId(scope, step.id));
+          this.event(run, "gate_waiting", this.scopedId(scope, step.id), undefined, state.gateToken);
           await this.persist(run);
           changed = true;
           continue;
@@ -2095,7 +2144,7 @@ export class StratumEngine {
         delete state.acceptedDispatchToken;
         setPin(state, pin);
         state.status = "ready";
-        this.event(run, "ready", this.scopedId(scope, step.id), { attempt, ...pinEventDetail(pin) });
+        this.event(run, "ready", this.scopedId(scope, step.id), { attempt, ...pinEventDetail(pin) }, state.dispatchToken);
         await this.persist(run);
         changed = true;
       }
@@ -2159,7 +2208,8 @@ export class StratumEngine {
     this.retainRun(run.id, run);
     this.scheduledFanouts.add(key);
     const scheduledFanout = run.steps[stepId]?.fanout;
-    queueMicrotask(() => {
+    // The items are the engine's own work from here on, whoever's call started them.
+    this.asEngine(() => queueMicrotask(() => {
       void this.executeFanout(run, stepId).catch(async (error) => {
         // A connector/git error must become a durable flow failure, never an
         // unhandled side channel — but only while THIS execution still owns
@@ -2176,7 +2226,7 @@ export class StratumEngine {
         this.releaseRun(run.id);
         this.scheduledFanouts.delete(key);
       });
-    });
+    }));
   }
 
   private async promoteConsumerItems(
@@ -2272,7 +2322,7 @@ export class StratumEngine {
       delete item.acceptedDispatchToken;
       setPin(item, pin);
       this.event(run, "fanout_ledger_debit", step.id, { itemIndex: item.index, amount: { dispatches: 1 } });
-      this.event(run, "fanout_item_ready", step.id, { itemIndex: item.index, ...pinEventDetail(pin) });
+      this.event(run, "fanout_item_ready", step.id, { itemIndex: item.index, ...pinEventDetail(pin) }, item.dispatchToken);
       await this.persist(run);
       return;
     }
@@ -2304,6 +2354,7 @@ export class StratumEngine {
     const values = this.resolveFanoutOver(step.fanout.over, run);
     if (!Array.isArray(values)) throw new Error("fanout over must resolve to an array");
     const attempt = item.attempts.length + 1;
+    this.reported({ stepId: step.id, attempt, itemIndex: item.index }, dispatchToken);
     const outcome = await this.settleFanoutAttempt(
       run, spec, contracts, step, state, item, values[item.index], item.output, stageIndex, attempt, result, undefined, dispatchToken,
     );
@@ -3918,8 +3969,39 @@ export class StratumEngine {
     return { spent: structuredClone(run.flowSpent), ...(budget ? { budget: structuredClone(budget) } : {}) };
   }
 
-  private event(run: PersistedRun, type: AuditEvent["type"], stepId?: string, detail?: unknown): void {
-    run.events.push({ at: now(), type, ...(stepId ? { stepId } : {}), ...(detail !== undefined ? { detail } : {}) });
+  private event(run: PersistedRun, type: AuditEvent["type"], stepId?: string, detail?: unknown, token?: string): void {
+    run.events.push({ at: now(), type, ...(stepId ? { stepId } : {}), ...(detail !== undefined ? { detail } : {}), ...this.callFields(type, stepId, detail, token) });
+  }
+
+  /** Note which answer this call brought, once its token was accepted. */
+  private reported(answer: { stepId: string; attempt: number; itemIndex?: number }, token: string): void {
+    const call = this.calls.getStore();
+    if (call) call.report = { ...answer, delivery: deliveryMark(token) };
+  }
+
+  /** Who and which delivery an entry belongs to. Only entries that hand work out or take an answer carry it. */
+  private callFields(type: AuditEvent["type"], stepId?: string, detail?: unknown, token?: string): Pick<AuditEvent, "by" | "delivery"> {
+    const call = this.calls.getStore();
+    if (call === undefined) return {};
+    const caller = call.caller !== undefined ? { by: { ...call.caller } } : {};
+    const delivery = token !== undefined ? { delivery: deliveryMark(token) } : {};
+    switch (type) {
+      case "planned": case "resumed": case "ready": case "gate_resolved":
+        return { ...caller, ...delivery };
+      case "gate_waiting":
+        return delivery;                       // nobody took it yet
+      case "fanout_item_ready":
+        return token !== undefined ? { ...caller, ...delivery } : { by: { ...ENGINE_CALLER } };
+      case "result": case "fanout_attempt_result": {
+        // One call can settle more than the step it answered: what the engine works out after it is its own.
+        const { attempt, itemIndex } = (detail ?? {}) as { attempt?: number; itemIndex?: number };
+        const { report } = call;
+        const answered = report !== undefined && report.stepId === stepId && report.attempt === attempt && report.itemIndex === itemIndex;
+        return answered ? { ...caller, delivery: report.delivery } : { by: { ...ENGINE_CALLER } };
+      }
+      default:
+        return {};
+    }
   }
 
   private recordSandboxPolicyAudit(
