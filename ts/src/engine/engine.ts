@@ -1855,12 +1855,12 @@ export class StratumEngine {
             changed = true;
             break;
           }
-          // Sandboxing (workspaceRoot jail) is deferred — see design open question 3.
+          // A gate may resume in a different process. Keep the original working directory.
           let rawOutcome: unknown;
           try {
             rawOutcome = await this.evaluateRunner(
               { command: evaluate.command, input, timeoutMs: evaluate.timeout_ms },
-              {},
+              run.workspaceRoot === undefined ? {} : { workspaceRoot: run.workspaceRoot },
             );
           } catch (error) {
             await evalFail(`evaluate: runner threw: ${message(error)}`);

@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Run workflow evaluation commands in the project recorded at planning time, including after approval from another process.
+
 - Execution policy evaluator for Compose work control (COMP-WORK-CONTROL-1 1.4). `ts/src/policy/execution.ts` resolves one rule for a work class and step from a pinned policy source and bundle, then returns one allow, hold, refuse or retry decision with the events behind it. It is pure: no clock, file, network or model call. Existing rule semantics are unchanged and nothing calls it yet. After review: a reviewer on an author's session is not independent. Failed checks, sticky refusals and unknown results follow their commit into any target set, and a failed check that names no commits holds with `check_unbound`. Malformed review, result and proof facts are refused instead of ignored. A bundle rule that selects no step of the policy, or a bundle for a domain, is unavailable.
 
 - Model catalog: adds `claude-opus-5-6` and `claude-sonnet-5-6`. The Claude default and fast tier move to Sonnet 5.6; critical, standard and coordinator move to Opus 5.6 (the 5.5 ids stay accepted). Devin price rows added for both families (Opus 5.6 $4 input / $0.2 cached / $20 output, Sonnet 5.6 $2 / $0.1 / $10, from `devin models list`, devin 3000.10.67) and the Sonnet 5.5 cached-input rate is corrected from 0.2 to 0.1.

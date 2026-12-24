@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { createEvaluateRunner } from "../../src/engine/evaluate.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -202,4 +203,27 @@ describe("evaluator route agents", () => {
     const verdict = { status: "closed", children: [], reason: "done", ...(route === undefined ? {} : { route }) };
     expect(evaluatorResultSchema.safeParse(verdict).success).toBe(accepted);
   });
+});
+
+it("runs a post-approval check in the original workspace when another engine resumes it", async () => {
+  const stateRoot = await mkdtemp(join(tmpdir(), "stratum-eval-state-"));
+  roots.push(stateRoot);
+  const workspaceRoot = await mkdtemp(join(tmpdir(), "stratum-eval-project-"));
+  roots.push(workspaceRoot);
+  const verdict = { status: "closed", children: [], reason: "project verdict" };
+  await writeFile(join(workspaceRoot, "project-verdict.json"), JSON.stringify(verdict));
+  const options = { stateRoot, evaluateRunner: createEvaluateRunner() };
+  const author = await createEngine(options);
+  const spec = evalFlow({ command: "cat project-verdict.json", timeout_ms: 5000 });
+  const plan = await author.plan({
+    ...spec, flows: { ...spec.flows, main: { ...spec.flows.main, steps: [
+      { id: "review", gate: { on_approve: "probe", on_revise: null, on_kill: null } },
+      ...spec.flows.main.steps,
+    ] } },
+  }, { goal: "verify project" }, { workspaceRoot });
+  const reviewer = await createEngine(options);
+  const token = (await reviewer.audit(plan.runId)).steps.review?.gateToken;
+  expect(token).toBeTruthy();
+  const result = await reviewer.gateResolve(plan.runId, "review", "approve", token!);
+  expect(result).toMatchObject({ status: "completed", output: verdict });
 });
