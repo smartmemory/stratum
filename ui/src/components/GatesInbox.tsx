@@ -130,7 +130,7 @@ export function GatesInbox({ onOpenRun, onOpenFlow, onOpenRuns, onOpenGates, run
   return (
     <div className="sui-root sui-screen" data-screen="gates">
       <div className="sui-bar">
-        <h1 className="sui-title">Gates</h1>
+        <h2 className="sui-title">Gates</h2>
         <span className="sui-mono sui-muted">{gates ? `${shown.length} waiting${runId ? ` of ${gates.length}` : ""}` : "loading"}</span>
         {runId && (
           <span className="sui-chip" data-filter="run">

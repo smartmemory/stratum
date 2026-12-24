@@ -7,6 +7,7 @@
 ## [Unreleased]
 
 - A gate without a next step says that approving finishes the run, no longer "continue".
+- "Runs" and "Gates" are headings below the name of the page, so a page that shows them has one main heading.
 - Two runs of one workflow can be compared step by step; the first difference is marked.
 - The log of a run names who called, their session and the delivery an answer belongs to. Runs from before show "unknown".
 

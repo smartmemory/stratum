@@ -226,6 +226,16 @@ describe("shell hash routes", () => {
     expect(parse("#/nonsense")).toEqual({ view: "runs", filter: undefined });
   });
 
+  it("a screen has a heading below the name of its page, so a host with a page name of its own shows one main heading", async () => {
+    for (const [hash, name] of [["#/runs", "Runs"], ["#/gates", "Gates"]]) {
+      window.location.hash = hash!;
+      shell();
+      await screen.findByRole("heading", { level: 2, name });
+      expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["stratum"]);
+      cleanup();
+    }
+  });
+
   it("run + step: a deep link restores the step, clicking a step puts it in the hash, Back returns", async () => {
     window.location.hash = "#/runs/run-aaaa1111/critique";
     const view = shell();
