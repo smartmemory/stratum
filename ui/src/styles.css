@@ -131,7 +131,7 @@
 .sui-pre { margin: 4px 12px; padding: 8px; max-height: 320px; overflow: auto; border: 1px solid var(--sui-border); border-radius: 6px; background: var(--sui-muted-bg); font-family: var(--sui-mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sui-events { list-style: none; margin: 0; padding: 0 12px; }
 .sui-events li { display: grid; grid-template-columns: 128px 140px auto minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 3px 0; border-top: 1px solid color-mix(in srgb, var(--sui-border) 45%, transparent); font-size: 11.5px; }
-.sui-drawer .sui-events li { grid-template-columns: 116px 120px minmax(0, 1fr); }
+.sui-drawer .sui-events li { grid-template-columns: 116px 136px minmax(0, 1fr); }
 
 /* gates */
 .sui-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
