@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 import * as registry from "../../src/connectors/peer-registry.js";
+import { shortTmp } from "../helpers/place.js";
 const roots: string[] = [];
 async function root(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "sp-")); roots.push(dir); return dir;
@@ -92,7 +93,7 @@ it("sweeps only the recorded endpoint and matching key, preserving regular files
   expect(await readFile(endpoint,"utf8")).toBe("regular file");
 });
 it("sweeps a recorded socket in directory A without touching directory B", async () => {
-  const dir = await root(); const a = await mkdtemp("/tmp/sp-"); roots.push(a);
+  const dir = await root(); const a = await mkdtemp(shortTmp("sp-")); roots.push(a);
   const b = await root(); const pid = 2147483647; const endpoint = join(a,`${pid}.sock`);
   const made = spawnSync(process.execPath,["--input-type=module","-e",`import {createServer} from 'node:net'; createServer().listen(${JSON.stringify(endpoint)},()=>process.exit(0));`]);
   expect(made.status).toBe(0); expect((await lstat(endpoint)).isSocket()).toBe(true);
@@ -176,7 +177,7 @@ it("preserves live and foreign records and never unlinks a recorded symlink", as
 });
 
 it("preserves key and socket when the dead record cannot be unlinked", async () => {
-  const dir = await root(); const socks = await mkdtemp("/tmp/sp-"); roots.push(socks);
+  const dir = await root(); const socks = await mkdtemp(shortTmp("sp-")); roots.push(socks);
   const pid = 2147483647; const endpoint = join(socks,`${pid}.sock`);
   const record = join(dir,`${pid}.json`); const key = join(dir,registry.keyFileName(pid,endpoint));
   const made = spawnSync(process.execPath,["--input-type=module","-e",`import {createServer} from 'node:net'; createServer().listen(${JSON.stringify(endpoint)},()=>process.exit(0));`]);

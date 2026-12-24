@@ -327,7 +327,8 @@ describe("hop exits: each door's exit map and result table (fake session_hop.py)
 
 // ---------------------------------------------------------------- the real session_hop.py, check and dry-run only
 
-/** The tab's own session-state file (tty -> session) plus an optional transcript of it under the target seat's projects folder. */
+/** The tab's own session-state file (tty -> session) plus an optional transcript of it, under the target seat's projects folder and
+ *  under seat1's: the script wants a way back to the old seat before it hops. */
 function realFx(transcriptSeat: string | null): HopFx & { sid: string } {
   const h = hopFx(true);
   const sid = randomUUID();
@@ -335,8 +336,8 @@ function realFx(transcriptSeat: string | null): HopFx & { sid: string } {
   const file = join(h.fx.env.USAGE_WATCH_STATE_DIR!, `${h.fx.token}-tab.json`);
   writeFileSync(file, JSON.stringify({ session_name: NAME, session_id: sid, tty: TTY, config_dir: join(h.fx.root, "home", ".claude-seat1"), cwd: h.fx.root, ts: now - 60 }));
   utimesSync(file, now - 60, now - 60);
-  if (transcriptSeat !== null) {
-    const dir = join(h.fx.root, "home", `.claude-${transcriptSeat}`, "projects", h.fx.root.replace(/[^A-Za-z0-9]/g, "-"));
+  for (const seat of transcriptSeat === null ? [] : new Set(["seat1", transcriptSeat])) {
+    const dir = join(h.fx.root, "home", `.claude-${seat}`, "projects", h.fx.root.replace(/[^A-Za-z0-9]/g, "-"));
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, `${sid}.jsonl`), `${JSON.stringify({ type: "custom-title", customTitle: NAME, sessionId: sid })}\n`);
   }

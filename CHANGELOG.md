@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Tests: the session tests write the usage-poll record the ops scripts have read since 2026-11-14 (they wrote only the old statusline file, so 15 of them failed wherever our ops scripts are present), and the hop fixture has the old seat's transcript too. `STRATUM_TEST_SHORT_TMP` and `STRATUM_TEST_TOOL_DIR` let a test runner with a sandbox name its own socket folder and tool folder; unset, nothing changes (COMP-V2-ACCEPTANCE-FIXES-1).
+
 - Run workflow evaluation commands in the project recorded at planning time, including after approval from another process.
 
 - Execution policy evaluator for Compose work control (COMP-WORK-CONTROL-1 1.4). `ts/src/policy/execution.ts` resolves one rule for a work class and step from a pinned policy source and bundle, then returns one allow, hold, refuse or retry decision with the events behind it. It is pure: no clock, file, network or model call. Existing rule semantics are unchanged and nothing calls it yet. After review: a reviewer on an author's session is not independent. Failed checks, sticky refusals and unknown results follow their commit into any target set, and a failed check that names no commits holds with `check_unbound`. Malformed review, result and proof facts are refused instead of ignored. A bundle rule that selects no step of the policy, or a bundle for a domain, is unavailable.

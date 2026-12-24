@@ -17,6 +17,7 @@ import { devinRunLayout } from "../../src/connectors/devin-wrapper.js";
 import { DEVIN_STALL_MS, DEVIN_MAX_RUN_MS, devinStallWatchdog, devinWireProgress, resolveDevinStallMs, resolveDevinMaxRunMs } from "../../src/connectors/devin-watchdog.js";
 import { needsMacSandbox } from "../helpers/devin_platform.js";
 import { runAgent } from "../../src/connectors/runner.js";
+import { systemPath } from "../helpers/place.js";
 
 /**
  * STRAT-AGENT-DEVIN-1 slice S1b (D2/D3/D4) — the error harness: every check
@@ -900,7 +901,7 @@ describe("DevinConnector — real child startup failures", () => {
     const bin = join(root, "bin");
     await mkdir(bin);
     await writeFile(join(bin, "devin"), "#!/bin/sh\nexec sleep 30\n", { mode: 0o700 });
-    env.PATH = `${bin}:/usr/bin:/bin`;
+    env.PATH = `${bin}:${systemPath()}`;
     env.STRATUM_DEVIN_ALLOW_FULL_ACCESS = "1";
     const controller = new AbortController();
     let pid: number | undefined;

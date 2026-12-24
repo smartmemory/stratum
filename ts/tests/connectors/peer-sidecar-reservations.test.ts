@@ -7,12 +7,13 @@ import { createConnection, createServer, type Server, type Socket } from "node:n
 import { join, resolve } from "node:path";
 import { sidecarEnv, keyFileName, type PeerSidecarConfig } from "../../src/connectors/peer-registry.js";
 import { AppServerPeerHandle, type DriverMessage, type SteerRequest } from "../../src/connectors/codex-appserver-ipc.js";
+import { shortTmp } from "../helpers/place.js";
 
 const children: ChildProcess[] = [], roots: string[] = [], servers: Server[] = [], sockets = new Set<Socket>();
 const runId = "abcdef012345";
 const envelope = '<cross-session-message from-name="peer">\noriginal <text>\n</cross-session-message>';
 async function fixture() {
-  const root = await mkdtemp("/tmp/p3-"); roots.push(root);
+  const root = await mkdtemp(shortTmp("p3-")); roots.push(root);
   const sessionsDir = join(root,"sessions"); await mkdir(sessionsDir);
   const streamPath = join(root,"stream"); await writeFile(streamPath, "");
   const config: PeerSidecarConfig & {ownerKind:"codex-appserver"} = {ownerKind:"codex-appserver",runId,
@@ -65,7 +66,7 @@ if (allowSocketEperm && process.env.CI) {
   throw new Error("STRATUM_TEST_ALLOW_SOCKET_EPERM=1 is forbidden when CI is set");
 }
 const socketAvailable = await (async () => {
-  const dir=await mkdtemp("/tmp/p3-probe-"), server=createServer();
+  const dir=await mkdtemp(shortTmp("p3-probe-")), server=createServer();
   try {
     server.listen(join(dir,"s")); await once(server,"listening");
     await new Promise<void>(r=>server.close(()=>r())); return true;

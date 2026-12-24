@@ -8,6 +8,7 @@ import {once} from "node:events";
 import {spawn, type ChildProcess} from "node:child_process";
 import {startBackgroundRun, pollBackgroundRun, cancelBackgroundRun, claudeWorkerRegistry} from "../../src/connectors/background.js";
 import {keyFileName} from "../../src/connectors/peer-registry.js";
+import { shortTmp } from "../helpers/place.js";
 const roots: string[] = [], servers: Server[] = [], hosts: ChildProcess[] = [];
 const saved = process.env.STRATUM_TEST_WORKER;
 afterEach(async () => {
@@ -29,7 +30,7 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(dir => rm(dir,{recursive:true,force:true})));
 });
 async function fixture() {
-  const dir = await mkdtemp("/tmp/sp-"); roots.push(dir);
+  const dir = await mkdtemp(shortTmp("sp-")); roots.push(dir);
   const sessionsDir = join(dir,"sessions"), sockDir = join(dir,"s");
   await mkdir(sessionsDir); await mkdir(sockDir);
   process.env.STRATUM_TEST_WORKER = "controlled";

@@ -2,6 +2,7 @@ import { readFile, access } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { respondToServerRequest } from "../../src/connectors/codex-appserver-driver.js";
+import { shortTmp } from "../helpers/place.js";
 const { scoreServerRequests, assessLiveRows, assessGolden, assessIdentities, extractController, loadGolden, verifyEvidence, goldenTraceSource, assessExecBaseline, assessServerRequests, serverRequestTriggers, requiredServerMethods, requiredCases, assessSummary, assessPreflight, assessSandboxCase, sandboxExpectations, assessProcessCase, assessTool, signalShimSource } = await import(resolve("scripts/peer3-probe.mjs"));
 const enabled = process.env.STRATUM_LIVE_PEER3 === "1";
 describe.skipIf(!enabled)("server requests real-server evidence", () => {
@@ -585,7 +586,7 @@ it("AC16 accepts only passed rows and amended AC05, never plain unreached", () =
 });
 it.each(["bad-reply", "rejected", "stall", "zero-proven", "missing-trigger"])("amended AC05 walker fails closed: %s", async mode => {
   const {mkdtemp, rm} = await import("node:fs/promises");
-  const root = await mkdtemp("/tmp/p3-amended-");
+  const root = await mkdtemp(shortTmp("p3-amended-"));
   try {
     const put = await syntheticBundle(root);
     for (let i = 0; i < serverRequestTriggers.length; i++) {
@@ -609,7 +610,7 @@ it.each(["bad-reply", "rejected", "stall", "zero-proven", "missing-trigger"])("a
 it("bad-server-reply keeps all eight unreached methods visible in the failed CLI report", async () => {
   const {mkdtemp, rm} = await import("node:fs/promises");
   const {execFile} = await import("node:child_process");
-  const root = await mkdtemp("/tmp/p3-bad-reply-");
+  const root = await mkdtemp(shortTmp("p3-bad-reply-"));
   try {
     const put = await syntheticBundle(root);
     for (let i = 0; i < serverRequestTriggers.length; i++) {

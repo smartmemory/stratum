@@ -249,7 +249,8 @@ export const OPEN_ELAPSED_MIN = 150;
 export const closedPct = (fx: Fixture): number => fx.ceiling;
 export const CLOSED_ELAPSED_MIN = 299;
 
-/** A 5h reading for `seat` (test_seat_reserve.py put_state shape), stamped now. */
+/** A 5h reading for `seat`, stamped now: the seat's usage-poll record, the one number every gate, cap and picker of the ops scripts
+ *  reads (poll_fixture.py write_poll shape), and the statusline file they keep as a cross-check (test_seat_reserve.py put_state shape). */
 export function putReading(fx: Fixture, seat: string, pct: number, elapsedMin: number): void {
   const now = Date.now() / 1000;
   const file = join(fx.env.USAGE_WATCH_STATE_DIR!, `${fx.token}-${seat}.json`);
@@ -259,6 +260,11 @@ export function putReading(fx: Fixture, seat: string, pct: number, elapsedMin: n
     rl5_pct: pct, rl5_reset: now + (300 - elapsedMin) * 60, rl5_ts: now - 30,
   }));
   utimesSync(file, now - 30, now - 30);
+  const pollDir = fx.env.USAGE_WATCH_POLL_DIR!;
+  mkdirSync(pollDir, { recursive: true });
+  writeFileSync(join(pollDir, `${seat}.json`), JSON.stringify({
+    ts: now - 30, five_hour: { used_pct: pct, resets_at: now + (300 - elapsedMin) * 60 },
+  }));
 }
 
 export const openAll = (fx: Fixture): void => { for (const seat of SEATS) putReading(fx, seat, openPct(fx), OPEN_ELAPSED_MIN); };

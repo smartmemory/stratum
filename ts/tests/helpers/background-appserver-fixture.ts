@@ -1,9 +1,10 @@
 import { cp, mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { shortTmp } from "./place.js";
 
 export async function appServerFixture(hold = false) {
-  const root = await mkdtemp("/tmp/p3s4-");
+  const root = await mkdtemp(shortTmp("p3s4-"));
   const bin = join(root, "bin"); await mkdir(bin);
   const sessionsDir = join(root, "sessions"), sockDir = join(root, "s");
   await mkdir(sessionsDir); await mkdir(sockDir);

@@ -11,6 +11,7 @@ import {
   prepareDevinRunHome,
   sweepDevinCredentialCopies,
 } from "../../src/connectors/devin-wrapper.js";
+import { systemPath } from "../helpers/place.js";
 
 /**
  * STRAT-AGENT-DEVIN-1 slice S1b (D2) — the supervisor wrapper exercised by a
@@ -49,7 +50,7 @@ function scaffold(root: string) {
   mkdirSync(join(home, ".local", "share", "devin"), { recursive: true });
   writeFileSync(credsSource, "token = \"owner\"\n", { mode: 0o600 });
   const env = {
-    PATH: `${binDir}:/usr/bin:/bin`,
+    PATH: `${binDir}:${systemPath()}`,
     HOME: home,
     STRATUM_DEVIN_RUN_DIR: layout.runDir,
     STRATUM_DEVIN_CREDS_SOURCE: credsSource,

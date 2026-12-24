@@ -19,6 +19,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "../../src/mcp/server.js";
 import type { ConnectorResult } from "../../src/connectors/base.js";
 import { DevinConnector } from "../../src/connectors/devin.js";
+import { shortTmp } from "../helpers/place.js";
 
 function devinAvailable(): boolean {
   const probe = spawnSync("devin", ["--version"], { encoding: "utf8" });
@@ -328,7 +329,7 @@ describe.skipIf(process.env.STRATUM_DEVIN_LIVE !== "1" || process.platform !== "
     const cwd = mkdtempSync(join(tmpdir(), "devin-bg-golden-"));
     const runsRoot = join(home, ".stratum/ts/agent_runs");
     // macOS Unix socket paths must be short even when the controller TMPDIR is long.
-    const peerRoot = mkdtempSync("/tmp/devin-bg-peer-");
+    const peerRoot = mkdtempSync(shortTmp("devin-bg-peer-"));
     const sessionsDir = join(peerRoot, "sessions"), sockDir = join(peerRoot, "s");
     mkdirSync(sessionsDir); mkdirSync(sockDir);
     if (configBefore.bytes) writeFileSync(join(cwd, "config.json.backup"), configBefore.bytes, { mode: 0o600 });

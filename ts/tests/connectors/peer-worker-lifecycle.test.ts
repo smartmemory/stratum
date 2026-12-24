@@ -1,5 +1,6 @@
 import {expect, it, vi} from "vitest";
 import {createWorkerPeerLifecycle} from "../../src/connectors/peer-worker-lifecycle.js";
+import { shortTmp } from "../helpers/place.js";
 it.each([true, false])("requires both facts in either order (%s)", exitFirst => {
   const latch = createWorkerPeerLifecycle(), handle = {finalize:vi.fn(), abandon:vi.fn()};
   latch.attach(handle);
@@ -39,7 +40,7 @@ it.each(["ready","timeout","wrong-id","send-timeout","error","abandon"])("IPC ha
   const {mkdtemp,rm} = await import("node:fs/promises");
   const {spawn} = await import("node:child_process");
   const {spawnPeerSidecar} = await import("../../src/connectors/peer-sidecar.js");
-  const dir = await mkdtemp("/tmp/sp-");
+  const dir = await mkdtemp(shortTmp("sp-"));
   const child = Object.assign(new EventEmitter(),{
     connected:true, channel:{unref:vi.fn()}, unref:vi.fn(),
     disconnect:vi.fn(), send:vi.fn(),

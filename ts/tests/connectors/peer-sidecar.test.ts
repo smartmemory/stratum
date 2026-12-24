@@ -16,6 +16,7 @@ import { startBackgroundRun, pollBackgroundRun, cancelBackgroundRun } from "../.
 import { peerName } from "../../src/connectors/peer-registry.js";
 import { assertToolResponse } from "../../src/mcp/contracts.js";
 import { spawnPeerSidecar } from "../../src/connectors/peer-sidecar.js";
+import { shortTmp } from "../helpers/place.js";
 
 const roots: string[] = [];
 const backgroundPids = new Set<number>();
@@ -35,7 +36,7 @@ async function waitFor<T>(read: () => Promise<T>, accepts: (value: T) => boolean
 async function json(path: string): Promise<Record<string, unknown>> { return JSON.parse(await readFile(path, "utf8")); }
 async function fixture(): Promise<Extract<PeerSidecarConfig, {childPid: number}>> {
   const runDir = await mkdtemp(join(tmpdir(), "sp-")); roots.push(runDir);
-  const sockDir = await mkdtemp("/tmp/sp-"); roots.push(sockDir);
+  const sockDir = await mkdtemp(shortTmp("sp-")); roots.push(sockDir);
   const sessionsDir = join(runDir, "sessions"); await mkdir(sessionsDir);
   const streamPath = join(runDir,"stream.jsonl"); await writeFile(streamPath, "");
   const config = {runDir,streamPath,childPid:process.pid,childProcStartTime:(await procStartTime(process.pid))!,cwd:runDir,name:"codex-astra-abcdef",sessionsDir,sockDir,lingerMs:500};
@@ -593,7 +594,7 @@ it.each([
       } else if (scenario === "malformed frame") {
         await send(registered.sock,["{malformed"]);
       } else {
-        const otherDir = await mkdtemp("/tmp/sp-"); roots.push(otherDir);
+        const otherDir = await mkdtemp(shortTmp("sp-")); roots.push(otherDir);
         const forbidden = await requester({...config,sockDir:otherDir},987653);
         await send(registered.sock,[subscription(forbidden.sock)]);
         await waitFor(() => readFile(`${config.streamPath}.peer.err`,"utf8"),text => text.includes("invalid callback"));

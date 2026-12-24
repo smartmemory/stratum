@@ -12,6 +12,7 @@ import { needsMacSandbox } from "../helpers/devin_platform.js";
 import { DEVIN_SCRUB_VARS } from "../../src/connectors/devin-model.js";
 import * as identity from "../../src/connectors/proc_identity.js";
 import * as cancellation from "../../src/connectors/cancellation.js";
+import { systemPath } from "../helpers/place.js";
 
 vi.mock("../../src/connectors/cancellation.js", async importOriginal => ({
   ...await importOriginal<typeof import("../../src/connectors/cancellation.js")>(),
@@ -107,7 +108,7 @@ echo diagnostic >&2
 until [ -e "$RELEASE" ]; do sleep 0.05; done
 ${body}`);
   const env: NodeJS.ProcessEnv = {
-    HOME: home, PATH: `${bin}:/usr/bin:/bin`, RELEASE: release,
+    HOME: home, PATH: `${bin}:${systemPath()}`, RELEASE: release,
     FIXTURE: fileURLToPath(new URL("../fixtures/devin/answer.atif.json", import.meta.url)),
     ARGS: join(root, "args"), CAPTURE_ENV: join(root, "env"), STRATUM_PEER_REGISTER: "0",
     STRATUM_CODEX_BG_STRATEGY: "invalid-but-irrelevant", T2F5_OUT: "must-disappear", T2F5_EXTRA: "also-disappear",
