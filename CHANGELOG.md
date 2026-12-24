@@ -6,7 +6,7 @@
 
 ## [Unreleased]
 
-- Tests: the session tests write the usage-poll record the ops scripts have read since 2026-11-14 (they wrote only the old statusline file, so 15 of them failed wherever our ops scripts are present), and the hop fixture has the old seat's transcript too. `STRATUM_TEST_SHORT_TMP` and `STRATUM_TEST_TOOL_DIR` let a test runner with a sandbox name its own socket folder and tool folder; unset, nothing changes (COMP-V2-ACCEPTANCE-FIXES-1).
+- Tests: the session tests write the usage-poll record the ops scripts have read since 2026-11-14 (they wrote only the old statusline file, so 15 of them failed wherever our ops scripts are present), the hop fixture has the old seat's transcript too, and a launch on the retired default-home account is expected to be refused. `STRATUM_TEST_SHORT_TMP` and `STRATUM_TEST_TOOL_DIR` let a test runner with a sandbox name its own socket folder and tool folder; unset, nothing changes (COMP-V2-ACCEPTANCE-FIXES-1).
 
 - Run workflow evaluation commands in the project recorded at planning time, including after approval from another process.
 

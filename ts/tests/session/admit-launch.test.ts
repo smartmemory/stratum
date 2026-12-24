@@ -225,11 +225,13 @@ describe.skipIf(!HAVE_OPS)("launch on the real scripts (fixture engine)", () => 
     expect(launchesRows(run.fx).length).toBe(1);
   }, 120_000);
 
-  it("Max (default-home rule): the child has NO CLAUDE_CONFIG_DIR even though the caller set one; meta says max", async () => {
+  // The ops scripts retired the Max account on 2026-12-17 (MAX-SUNSET-7): detach_job.py takes the default home for "no seat named" and
+  // starts nothing there. The refusal's own words prove the door dropped the caller's CLAUDE_CONFIG_DIR for the default-home account.
+  it("Max (default-home rule): the script sees NO CLAUDE_CONFIG_DIR even though the caller set one, and refuses the default home", async () => {
     const run = await realLaunch({ account: "max", withMax: true, extra: { CLAUDE_CONFIG_DIR: "/wrong" } });
-    expect(code(run.envelope), JSON.stringify(run.envelope)).toBe("ok");
-    const data = (run.envelope as { data: LaunchData }).data;
-    expect([data.account, meta(data).account, run.child!.CLAUDE_CONFIG_DIR]).toEqual(["max", "max", "<unset>"]);
+    expect(code(run.envelope), JSON.stringify(run.envelope)).toBe("detach-refused");
+    expect(!run.envelope.ok && run.envelope.refusal.reason).toContain("no seat named (CLAUDE_CONFIG_DIR unset or ~/.claude)");
+    expect(existsSync(run.input.report)).toBe(false);
   }, 120_000);
 
   it("codex: the full gate runs for codex too (one launches-log row); the child's CODEX_HOME is the admitted home", async () => {
