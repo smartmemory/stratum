@@ -115,7 +115,8 @@ function problems(op: string, parts: readonly Part[]): string[] {
     const own = keyProblem(`${part} real vs session-contract`, keys, spec, extra);
     if (own !== null) found.push(own);
     const entry = OPS_ENTRY[part];
-    if (entry !== null && entry !== undefined) {
+    // Without the ops checkout there is no second contract to compare with; the rows on the real scripts are skipped there by name.
+    if (HAVE_OPS && entry !== null && entry !== undefined) {
       const ops = opsSpec(entry);
       const vsOps = keyProblem(`${part} real vs ops json-contract`, keys, ops);
       if (vsOps !== null) found.push(vsOps);
@@ -164,6 +165,7 @@ describe.skipIf(!HAVE_OPS)("session-contract script_output vs the real ops scrip
     const { doc } = runScript(fx, "detach_job.py", [
       "run", `--session=${S.token}-s`, `--label=${S.token}-l`, "--engine=claude", "--model=sonnet", `--brief=${brief}`, `--report=${report}`, "--json",
     ], { DETACH_JOB_ENGINE_OVERRIDE: engine, LAUNCH_GATE_LOAD_MAX: "100000" });
+    expect(doc.refused, `detach_job refused the fixture launch: ${String(doc.reason)}`).toBeUndefined();
     if (typeof doc.pgid === "number") S.trackGroup(doc.pgid);
     const until = Date.now() + 30_000;
     while (!existsSync(report) && Date.now() < until) await new Promise((r) => setTimeout(r, 200));

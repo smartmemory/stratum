@@ -109,7 +109,8 @@ describe("DEVIN_WRAPPER_SCRIPT — real shell (D2)", () => {
     const { layout, env, credsSource, stub } = scaffold(temporaryRoot());
     // The copy exists and is 0600 while devin runs (D2: per-run home contents).
     stub("devin", 'test -f "$STRATUM_DEVIN_CREDS_COPY" || exit 42\n'
-      + '[ "$(stat -f%p "$STRATUM_DEVIN_CREDS_COPY" | tail -c 4)" = "600" ] || exit 43');
+      // ls, not stat: the flags of stat differ between macOS and Linux.
+      + '[ "$(ls -l "$STRATUM_DEVIN_CREDS_COPY" | cut -c1-10)" = "-rw-------" ] || exit 43');
     const { code } = await runWrapper(env, layout.wrapperPath, ["devin", "-p"]);
     expect(code).toBe(0);
     expect(readFileSync(layout.exitRcPath, "utf8").trim()).toBe("0");

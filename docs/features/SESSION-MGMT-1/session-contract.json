@@ -93,7 +93,7 @@
       "input": {"kind": "'author'|'fix-round'|'review'|'diagnose'|'land'|'doc'|'spike'|'other' (usage_watch.py:3120)", "author_vendor": "'claude'|'codex' (default 'claude')", "name": "string (default '<name>')"},
       "script_argv": ["{python}", "{scripts_dir}/usage_watch.py", "pick", "--kind={kind}", "--author-vendor={author_vendor}", "--name={name}", "--json"],
       "script_exit": {"0": "ok", "1": "no-eligible-account", "3": "ahead-of-pace", "2": "usage"},
-      "script_output": {"kind": "string", "choice": "null | {id, vendor, label, command}", "reason": "string", "rule": "string", "code": "optional 'ahead-of-pace'", "seats": "optional array of {id, ceiling, used, state: 'reserved'|'closed'|'weekly'|'unstarted'|'behind'|'ahead', detail, target?, behind?}"},
+      "script_output": {"kind": "string", "choice": "null | {id, vendor, label, command}", "reason": "string", "rule": "string", "code": "optional 'ahead-of-pace'", "soonest": "optional string|null", "soonest_reset": "optional seat id", "max_preferred": "optional bool", "model": "optional string|null", "meter": "optional string|null", "meter_source": "optional string|null", "pace_comparisons": "optional array", "seats": "optional array of {id, ceiling, used, state: 'reserved'|'closed'|'weekly'|'unstarted'|'behind'|'ahead', detail, target?, behind?}"},
       "data": "script_output unchanged; a refusal carries it as envelope.refused.record",
       "timeout_s": 60,
       "side_effects": "none (read-only)"
@@ -147,7 +147,7 @@
       ],
       "script_argv": ["{python}", "{scripts_dir}/detach_job.py", "run", "--session={session}", "--label={label}", "--engine={engine}", "--model={model}", "--brief={brief}", "--report={report}", "[--effort={effort}]", "[--cwd={cwd}]", "[--work-kind={work_kind}]", "[--priority={priority}]", "--json"],
       "script_exit": {"0": "ok", "1": "detach-refused", "2": "usage"},
-      "script_output": {"pid": "integer", "pgid": "integer", "log": "absolute path", "meta": "absolute path", "label": "string", "session": "string", "account": "string (resolve_account id or 'unknown')"},
+      "script_output": {"pid": "integer", "pgid": "integer", "log": "absolute path", "meta": "absolute path", "label": "string", "session": "string", "account": "string (resolve_account id or 'unknown')", "mark": "optional string", "brief_sha256": "optional string"},
       "script_output_refused": {"refused": "true", "reason": "string"},
       "stdout_rule": "with --json detach_job prints exactly one JSON document on stdout; any nested launch_gate text goes to stderr (U10)",
       "data": "script_output",
@@ -163,8 +163,8 @@
       "script_argv": [["{python}", "{scripts_dir}/usage_watch.py", "status", "--json", "--no-spend"], ["{python}", "{scripts_dir}/launch_gate.py", "--status", "--json"]],
       "script_exit": {"0": "ok", "1": "backend-error (launch_gate REFUSED --status)", "2": "usage"},
       "script_output": {
-        "usage_watch": "{generated_at, target_pct, accounts: [{id, vendor, label, status, windows, pace, ceiling_pct?, ceiling_source?, reserved?, reserved_why?, owner_sessions?, unused_24h_pts?, extra_windows?, fable?}], recommendation}",
-        "launch_gate": "{engines: {claude: {would_pass: bool, reason: string|null}, codex: {...}}, queue: {mode: 'fifo'|'off', waiting: [{engine, label, pid, waiting_s, alive}]}, launches: {kept, recent, window_s, last_age_s|null, last_label|null, retain_s}, load1, load_max, fleet: {count|null, max}, limits: {spacing_s, max_recent, window_s}, bypassed: bool, idle: {min, sampled, pct|null}}  (U5 adds this; same facts as status_report; bypassed, launches.last_label, launches.retain_s and idle are in ops json-contract.json launch_gate status, U5 and LAUNCH-GATE-IDLE-1)"
+        "usage_watch": "{generated_at, target_pct, accounts: [{id, vendor, label, status, windows, pace, ceiling_pct?, ceiling_source?, reserved?, reserved_why?, owner_sessions?, unused_24h_pts?, extra_windows?, fable?}], recommendation, network_error?}",
+        "launch_gate": "{engines: {claude: {would_pass: bool, reason: string|null}, codex: {...}}, queue: {mode: 'fifo'|'off', waiting: [{engine, label, pid, waiting_s, alive}]}, launches: {kept, recent, window_s, last_age_s|null, last_label|null, retain_s}, load1, load_max, fleet: {count|null, max}, limits: {spacing_s, max_recent, window_s}, bypassed: bool, idle: {min, sampled, pct|null}, author_bypass?, priority?, remote?}  (U5 adds this; same facts as status_report; bypassed, launches.last_label, launches.retain_s and idle are in ops json-contract.json launch_gate status, U5 and LAUNCH-GATE-IDLE-1)"
       },
       "data": "{accounts: usage_watch.accounts, recommendation: usage_watch.recommendation, gate: launch_gate}",
       "timeout_s": 90,

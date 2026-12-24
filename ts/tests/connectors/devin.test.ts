@@ -9,12 +9,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams, SpawnOptionsWithoutStdio } from "node:child_process";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectorEvent } from "../../src/connectors/base.js";
 import type { SpawnProcess } from "../../src/connectors/codex.js";
 import { DevinConnector, prepareDevinRun, type DevinConnectorOptions } from "../../src/connectors/devin.js";
 import { devinRunLayout } from "../../src/connectors/devin-wrapper.js";
 import { DEVIN_STALL_MS, DEVIN_MAX_RUN_MS, devinStallWatchdog, devinWireProgress, resolveDevinStallMs, resolveDevinMaxRunMs } from "../../src/connectors/devin-watchdog.js";
+import { needsMacSandbox } from "../helpers/devin_platform.js";
 import { runAgent } from "../../src/connectors/runner.js";
 
 /**
@@ -32,6 +33,10 @@ vi.mock("../../src/connectors/proc_identity.js", async (importOriginal) => ({
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "devin");
 const fixture = (name: string): string => join(FIXTURES, name);
+
+/** Tests that start no sandboxed Devin run on every platform; all others drive a connector in its default read-only mode. */
+const RUNS_EVERYWHERE = /^(a watchdog without a wire reader|tailing handles|validates the max-run env|invalid env|uses the authoritative env|two concurrent preparations|refuses read-only\/workspace-write off macOS|permits danger-full-access off macOS|tears down a real wrapper)/;
+beforeEach((context) => { if (!RUNS_EVERYWHERE.test(context.task.name)) needsMacSandbox(context); });
 
 const roots: string[] = [];
 const realKill = process.kill.bind(process);

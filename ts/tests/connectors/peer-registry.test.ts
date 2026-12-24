@@ -33,8 +33,10 @@ it("reads real UTC ps start text", async () => {
 });
 
 it("reproduces the platform pid domain", async () => {
-  const expected = process.platform === "darwin" ? "darwin" : process.platform === "linux"
-    ? `darwin:${(await readFile("/etc/machine-id", "utf8")).trim()}:${await readlink("/proc/self/ns/pid")}` : undefined;
+  // A machine without a machine id (many containers) has no domain, and none is made up.
+  const machine = await readFile("/etc/machine-id", "utf8").catch(() => undefined);
+  const expected = process.platform === "darwin" ? "darwin" : process.platform === "linux" && machine !== undefined
+    ? `darwin:${machine.trim()}:${await readlink("/proc/self/ns/pid")}` : undefined;
   expect(await registry.pidDomain()).toBe(expected);
 });
 

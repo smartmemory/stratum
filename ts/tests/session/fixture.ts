@@ -48,7 +48,7 @@ export const HOOK_TIMEOUT_MS = 120_000;
 // ---------------------------------------------------------------- the fixture env (contract test_fixture.env_for_every_script_subprocess)
 
 /** Inherited keys that would point a script at real state; every fixture env drops them before setting its own. */
-export const STRIPPED_PREFIX = /^(USAGE_WATCH_|LAUNCH_GATE_|DETACH_JOB_|SEAT_|SESSION_HOP_|WORK_MODEL_|STRATUM_SESSION_|CLAUDE_JOBS_DIR$|STRATUM_CONFIG_FILE$|CLAUDECODE$|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/;
+export const STRIPPED_PREFIX = /^(USAGE_WATCH_|LAUNCH_GATE_|LAUNCH_EVENTS_|DETACH_JOB_|SEAT_|SESSION_HOP_|WORK_MODEL_|STRATUM_SESSION_|CLAUDE_JOBS_DIR$|STRATUM_CONFIG_FILE$|CLAUDECODE$|CLAUDE_CONFIG_DIR$|CODEX_HOME$)/;
 
 /** The contracted keys, read from the contract so the list cannot drift: `{present, removed, scriptPaths, fixed}`. */
 export const CONTRACT_ENV = (() => {
@@ -188,6 +188,7 @@ export function suite(prefix: string): Suite {
         USAGE_WATCH_PROBE_DIR: join(caseRoot, "probe"),
         USAGE_WATCH_SAT_LOG: join(caseRoot, "sat-log.md"),
         USAGE_WATCH_JOBS_PY: join(scripts, "jobs.py"),
+        PICK_AUTH_CHECK: "0", // fixture seats have no sign-in; without this pick asks the real claude binary and closes them all
         LAUNCH_GATE_STATE_DIR: join(caseRoot, "gate"),
         LAUNCH_GATE_JOBS_DIR: join(caseRoot, "jobs"),
         CLAUDE_JOBS_DIR: join(caseRoot, "jobs"),
@@ -196,6 +197,9 @@ export function suite(prefix: string): Suite {
         DETACH_JOB_ACTION_LOG: join(caseRoot, "detach-actions.log"),
         DETACH_JOB_LAUNCH_GATE: join(scripts, "launch_gate.py"),
         DETACH_JOB_RESUME_WAIT: "0",
+        // A launch that goes through is written down as an event; without these two it lands in the workspace's live event log.
+        LAUNCH_EVENTS_ROOT: caseRoot,
+        LAUNCH_EVENTS_SPOOL: join(caseRoot, "launch-events.spool.jsonl"),
         SEAT_STATE_DIR: join(caseRoot, "seat-state"),
         SEAT_CONTEXT_DIR: join(caseRoot, "seat-context"),
         SEAT_ACCOUNTS: join(caseRoot, "accounts.json"),

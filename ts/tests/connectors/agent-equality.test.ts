@@ -8,6 +8,7 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_TYPES, type AgentType } from "../../src/connectors/base.js";
 import { DevinConnector } from "../../src/connectors/devin.js";
+import { DEVIN_FIRST_STOP, DEVIN_SANDBOX_HERE } from "../helpers/devin_platform.js";
 import { mcpSurface } from "../../src/mcp/contracts.js";
 import { startBackgroundRun } from "../../src/connectors/background.js";
 import type { QueryFunction } from "../../src/connectors/claude.js";
@@ -23,8 +24,7 @@ import { runAgent, validateAgentSettings, type AgentRunOptions } from "../../src
  * an unhandled row.
  */
 
-// Valid dispatches reach the credentials gate after validation in both modes.
-const NOT_LOGGED_IN = /devin is not logged in \(run `devin auth`\)/;
+// Valid dispatches reach the credentials gate after validation in both modes (off macOS: the named sandbox refusal before it).
 
 const roots: string[] = [];
 
@@ -74,8 +74,8 @@ describe("AGENT_TYPES is the one dispatchable list (D1)", () => {
       { claudeQuery: stubClaudeQuery, codexSpawn: fakeCodexSpawn() },
     );
     if (agent === "devin") {
-      // S1b validates devin and stops at the real connector's credentials gate.
-      await expect(attempt).rejects.toThrow(NOT_LOGGED_IN);
+      // S1b validates devin and stops at the real connector's first gate.
+      await expect(attempt).rejects.toThrow(DEVIN_FIRST_STOP);
     } else {
       await expect(attempt).resolves.toMatchObject({ text: "stub ok" });
     }
@@ -157,6 +157,11 @@ describe("devin parameter equality — every codex knob is honoured or named-rej
       await expect(runAgent({ agent: "devin", prompt: "p", cwd: root, registryRoot: root, env, ...rest })).rejects.toThrow(expected);
       return;
     }
+    if (!DEVIN_SANDBOX_HERE && options.sandboxMode !== "danger-full-access") {
+      // The parameter is accepted; the machine is not, and the refusal says so.
+      await expect(runAgent({ agent: "devin", prompt: "p", cwd: root, registryRoot: root, env, ...rest })).rejects.toThrow(DEVIN_FIRST_STOP);
+      return;
+    }
     const delivered: Record<string, unknown>[] = [];
     const run = vi.spyOn(DevinConnector.prototype, "run").mockImplementation(async function (this: DevinConnector, prompt) {
       // The real constructor has applied runAgent's forwarding and config.
@@ -196,7 +201,7 @@ describe("devin parameter equality — every codex knob is honoured or named-rej
       agent: "devin", prompt: "p", cwd: root, background: true,
       registryRoot: root, peerLabel: "review",
       env: { STRATUM_CONFIG_FILE: join(root, "missing-user.toml"), HOME: root, PATH: "/usr/bin:/bin" },
-    })).rejects.toThrow(NOT_LOGGED_IN);
+    })).rejects.toThrow(DEVIN_FIRST_STOP);
     expect(await readdir(root)).toEqual([]);
   });
 });

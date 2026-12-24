@@ -227,8 +227,13 @@ describe("STRAT-FLOW-CANCEL-FG run lock protocol", () => {
     const live = await procStartTime(process.pid);
     expect(await processIdentity(process.pid, live!)).toBe("alive");
     expect(await processIdentity(process.pid, "not-the-real-start-time")).toBe("dead"); // mismatch
-    // pid 1 is launchd/init: alive, but EPERM to a non-root probe and unreadable.
-    expect(await processIdentity(1, "whatever")).toBe("unknown");
+    // A process of another user answers EPERM. Answered here by hand: in a container pid 1 can be our own.
+    const realKill = process.kill.bind(process);
+    const kill = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === 1) throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+      return realKill(pid, signal);
+    });
+    try { expect(await processIdentity(1, "whatever")).toBe("unknown"); } finally { kill.mockRestore(); }
 
     // Neither the lock break nor the break-lock reclaim acts on "unknown".
     const dir = await root();

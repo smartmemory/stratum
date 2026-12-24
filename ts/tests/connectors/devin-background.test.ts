@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cancelBackgroundRun, pollBackgroundRun, startBackgroundRun, type StartBackgroundRunOptions } from "../../src/connectors/background.js";
 import { devinRunLayout } from "../../src/connectors/devin-wrapper.js";
+import { needsMacSandbox } from "../helpers/devin_platform.js";
 import { DEVIN_SCRUB_VARS } from "../../src/connectors/devin-model.js";
 import * as identity from "../../src/connectors/proc_identity.js";
 import * as cancellation from "../../src/connectors/cancellation.js";
@@ -126,6 +127,8 @@ ${body}`);
 }
 
 describe("devin background — real shell and isolated stub binaries", () => {
+  beforeEach(needsMacSandbox);
+
   it("a silent background run fails with a stall error and reaps its group", async () => {
     const f = fixture(); f.env.STRATUM_DEVIN_STALL_MS = "500";
     const run = await f.start();

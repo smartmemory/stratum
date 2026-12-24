@@ -164,7 +164,8 @@ it("registers a real socket, UTC identity, key and peer metadata from source", a
   const key = join(config.sessionsDir,keyFileName(registered.pid,registered.sock));
   expect((await stat(key)).mode & 0o777).toBe(0o600);
   expect((await stat(join(config.sessionsDir,`${registered.pid}.json`))).mode & 0o777).toBe(0o644);
-  expect(await json(key)).toMatchObject({procStart:record.procStart,pidDomain:record.pidDomain});
+  expect(await json(key)).toMatchObject({procStart:record.procStart});
+  expect((await json(key)).pidDomain).toBe(record.pidDomain); // both absent on a machine without a machine id
   expect((await json(key)).peerToken).toMatch(/^[0-9a-f]{32}$/);
   await send(registered.sock,[]);
   expect(await readFile(config.streamPath,"utf8")).toBe("");
@@ -489,7 +490,8 @@ it("background golden flow registers busy, authenticates one notice, retains idl
   process.kill(registered.pid,0);
   await send(registered.sock,[]);
   expect((await stat(keyPath)).mode & 0o777).toBe(0o600);
-  expect(await json(keyPath)).toMatchObject({procStart:record.procStart,pidDomain:record.pidDomain,peerToken:expect.stringMatching(/^[0-9a-f]{32}$/)});
+  expect((await json(keyPath)).pidDomain).toBe(record.pidDomain);
+  expect(await json(keyPath)).toMatchObject({procStart:record.procStart,peerToken:expect.stringMatching(/^[0-9a-f]{32}$/)});
   const running = await pollBackgroundRun(started.runId,{registryRoot});
   expect(running).toMatchObject({status:"running",peer:{name:started.peerName,registered:true,pid:registered.pid,sock:registered.sock}});
   await assertToolResponse("stratum_agent_poll",running);

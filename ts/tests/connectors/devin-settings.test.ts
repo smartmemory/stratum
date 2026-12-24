@@ -16,6 +16,7 @@ import {
   devinModelIds,
   resolveDevinModel,
 } from "../../src/connectors/devin-model.js";
+import { DEVIN_FIRST_STOP } from "../helpers/devin_platform.js";
 import { runAgent, validateAgentSettings } from "../../src/connectors/runner.js";
 import { fullAccessAuthorization, loadStratumConfig } from "../../src/config/index.js";
 import { DEVIN_MODEL_PRICING, dispatchableModels } from "../../src/judge/pricing.js";
@@ -212,7 +213,7 @@ describe("runAgent devin — validation precedes the connector boundary", () => 
   it("rejects a valid dispatch only at the real connector's not-logged-in gate", async () => {
     const root = await temporaryRoot();
     await expect(runAgent({ agent: "devin", prompt: "p", cwd: root, registryRoot: root, env: isolatedEnv(root) }))
-      .rejects.toThrow(NOT_LOGGED_IN);
+      .rejects.toThrow(DEVIN_FIRST_STOP);
   });
 
   it.each<[Partial<import("../../src/connectors/runner.js").AgentRunOptions>, RegExp]>([
@@ -253,7 +254,7 @@ describe("runAgent devin — validation precedes the connector boundary", () => 
     await expect(runAgent({
       agent: "devin", prompt: "p", cwd: root, registryRoot: root,
       env: isolatedEnv(root, { STRATUM_CODEX_SANDBOX_MODE: "danger-full-access" }),
-    })).rejects.toThrow(NOT_LOGGED_IN);
+    })).rejects.toThrow(DEVIN_FIRST_STOP);
   });
 
   it("a project stratum.toml approvalPolicy does not fail a devin dispatch", async () => {
@@ -265,21 +266,21 @@ describe("runAgent devin — validation precedes the connector boundary", () => 
       'writableRoots = ["/cache"]',
     ].join("\n"));
     await expect(runAgent({ agent: "devin", prompt: "p", cwd: root, registryRoot: root, env: isolatedEnv(root) }))
-      .rejects.toThrow(NOT_LOGGED_IN);
+      .rejects.toThrow(DEVIN_FIRST_STOP);
   });
 
   it("background dispatch validates then stops at the credentials gate, leaving no run dir", async () => {
     const root = await temporaryRoot();
     await expect(runAgent({
       agent: "devin", prompt: "p", cwd: root, background: true, registryRoot: root, env: isolatedEnv(root),
-    })).rejects.toThrow(NOT_LOGGED_IN);
+    })).rejects.toThrow(DEVIN_FIRST_STOP);
     expect(await readdir(root)).toEqual([]);
   });
 });
 
 describe("startBackgroundRun devin — third validation layer (D6/D11)", () => {
   it.each<[Partial<import("../../src/connectors/background.js").StartBackgroundRunOptions>, RegExp]>([
-    [{}, /devin is not logged in \(run `devin auth`\)/],
+    [{}, DEVIN_FIRST_STOP],
     [{ networkAccess: false }, /devin cannot run without network; networkAccess:false is not enforceable for devin/],
     [{ approvalPolicy: "on-request" }, /Codex approvalPolicy is not supported by devin/],
     [{ model: "typo" }, /Unknown devin model "typo"; accepted models:/],
@@ -395,7 +396,7 @@ describe("stratum_agent_run MCP boundary for devin (D6)", () => {
     })).rejects.toMatchObject({
       code: ErrorCode.InternalError,
       data: { code: "agent_run_failed" },
-      message: expect.stringContaining(NOT_LOGGED_IN),
+      message: expect.stringMatching(DEVIN_FIRST_STOP),
     });
   });
 });

@@ -43,7 +43,12 @@ beforeEach(() => {
   writeFileSync(join(NOISY, "live.log"), "line\n");
   writeFileSync(join(NOISY, "big.log"), BIG_OLD);
   writeFileSync(join(NOISY, `${TOKEN}-old.json`), "{}");
-  for (const file of [join(STRICT, "a.txt"), join(NOISY, "big.log")]) utimesSync(file, FIXED_MTIME, FIXED_MTIME); // a rewrite is then always a new mtime
+  // Files AND directories start at a past mtime, so every change a row makes is a new mtime. A directory left at "now" could take
+  // its change in the same clock tick (4 ms on Linux) and then look unchanged.
+  for (const path of [
+    join(LOOSE, "run.json"), join(STRICT, "a.txt"), join(STRICT, "sub", "b.txt"), join(NOISY, "live.log"), join(NOISY, "big.log"), join(NOISY, `${TOKEN}-old.json`),
+    LOOSE, join(STRICT, "sub"), STRICT, NOISY,
+  ]) utimesSync(path, FIXED_MTIME, FIXED_MTIME);
 });
 
 afterAll(() => { if (TREE) rmSync(TREE, { recursive: true, force: true }); });
