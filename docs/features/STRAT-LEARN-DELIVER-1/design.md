@@ -192,9 +192,13 @@ repair path, adding it is a Compose-only follow-up.
 
   ```
   ## Lessons from prior runs
-  - <guidance 1>
-  - <guidance 2>
+  - <guidance 1> (lesson <first 12 of revisionId>)
+  - <guidance 2> (lesson <first 12 of revisionId>)
+
+  If you followed one of these lessons, write [followed lesson <id>] with its id inside a text field you already return. Add no field for it, and write nothing about a lesson you did not follow.
   ```
+
+  The names and the request were added by COMP-ROOM-LEARNING ([what the report proves](../STRAT-LEARN-EVIDENCE-1/design.md)).
 
 - **Pin shape:** `lessons: [{ revisionId, clusterId, guidance }]`, optional
   `lessonsSuppressed: [{ revisionId, reason: "contract-changed" | "budget" }]`, on step/item state;

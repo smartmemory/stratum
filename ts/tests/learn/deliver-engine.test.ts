@@ -147,7 +147,9 @@ async function learnFrom(surface: Surface, root: string, store: string): Promise
   return candidate;
 }
 
-const block = (guidance: string) => `\n\n${LESSONS_HEADING}\n- ${guidance}`;
+const block = (lesson: { revisionId: string; rendered: { guidance?: string } }) => `\n\n${LESSONS_HEADING}\n- ${lesson.rendered.guidance} (lesson ${lesson.revisionId.slice(0, 12)})\n\n`
+  + "If you followed one of these lessons, write [followed lesson <id>] with its id inside a text field you already return. "
+  + "Add no field for it, and write nothing about a lesson you did not follow.";
 
 describe("DELIVER-1 D3/D4 engine delivery", () => {
   it.each(["ordinary", "subflow", "consumer", "engine"] as const)(
@@ -158,7 +160,7 @@ describe("DELIVER-1 D3/D4 engine delivery", () => {
       deliverOn();
       const s = subject(store, () => ({ outcome: "complete" }));
       const issued = await issue(s, surface, root);
-      expect(issued.do).toBe(RAW_DO[surface] + block(lesson.rendered.guidance!));
+      expect(issued.do).toBe(RAW_DO[surface] + block(lesson));
       const run = await persisted(s, issued.runId);
       expect(pinnedState(run, surface).lessons).toEqual([
         { revisionId: lesson.revisionId, clusterId: lesson.clusterId, guidance: lesson.rendered.guidance },
@@ -230,7 +232,7 @@ describe("DELIVER-1 D3/D4 engine delivery", () => {
     const s = subject(store, () => ({ outcome: "complete" }));
     const { runId } = await s.engine.flowRunBg(spec("ordinary"), {}, { workspaceRoot: root });
     await expect.poll(async () => (await s.engine.audit(runId)).status).toBe("completed");
-    expect(s.prompts).toEqual(["plan it" + block(lesson.rendered.guidance!)]);
+    expect(s.prompts).toEqual(["plan it" + block(lesson)]);
   });
 
   it("OFF (the default): nothing is pinned, rendered or recorded even with an applied lesson", async () => {
@@ -316,7 +318,7 @@ describe("DELIVER-1 D3/D4 engine delivery", () => {
     await s.engine.commit(issued.runId, "cp2");
     await appendLifecycle(root, { clusterId: lesson.clusterId, kind: "reactivate", reason: "back" });
     const again = await s.engine.revert(issued.runId, "cp2");
-    expect(again).toMatchObject({ status: "ready", ready: [{ id: "plan", do: "plan it" + block(lesson.rendered.guidance!) }] });
+    expect(again).toMatchObject({ status: "ready", ready: [{ id: "plan", do: "plan it" + block(lesson) }] });
   });
 
   it("contract drift suppresses the lesson and records contract-changed on the pin and event", async () => {

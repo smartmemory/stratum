@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readCandidates, type PatchCandidate } from "./candidate.js";
 import { groupRecords, type GroupingKey } from "./classify.js";
+import { followedMarker } from "./deliver.js";
 import { failureRecordsOf, type FailureRecord } from "./harvest.js";
 import { lessonLifecycle, readLifecycle, type ReviewKind } from "./lifecycle.js";
 import { canonicalizeRecordRoots, canonicalWorkspace } from "./workspace.js";
@@ -42,6 +43,10 @@ const GROUPINGS: readonly GroupingKey[] = ["step-agnostic", "step-scoped"];
  *  in-process — a lesson offered to one is offered but never delivered to an agent. */
 const INTERCEPTED_STEPS = new Set(["ship"]);
 
+/** The step's own answer named the lesson as followed. Nothing else counts as use, an offer least of all. */
+export interface ReportedUse { at: string; attempt: number }
+export interface ObservedOffer extends LessonOutcome { offeredAt: string; reportedUse: ReportedUse | null }
+
 interface RawEvent { type?: unknown; stepId?: unknown; at?: unknown; detail?: unknown }
 const str = (value: unknown): string | undefined => typeof value === "string" ? value : undefined;
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -57,6 +62,8 @@ export function clusterIdsOf(failure: FailureRecord): Set<string> {
 
 interface RunScan {
   runId: string;
+  flowName: string | undefined;
+  steps: Record<string, unknown> | undefined;
   terminal: boolean;
   events: RawEvent[];
   failures: Array<{ record: FailureRecord; index: number; clusters: Set<string> }>;
@@ -83,6 +90,8 @@ async function scanStore(storeRoot: string, root: string, issue?: (kind: ScanIss
     await canonicalizeRecordRoots(extracted.records);
     scans.push({
       runId,
+      flowName: str(run.flowName),
+      steps: record(run.steps),
       terminal: TERMINAL.has(str(run.status) ?? ""),
       events: Array.isArray(run.events) ? run.events as RawEvent[] : [],
       failures: extracted.records.map((failure, i) => ({ record: failure, index: extracted.eventIndices[i]!, clusters: clusterIdsOf(failure) })),
@@ -102,7 +111,20 @@ function succeededAt(scan: RunScan, stepId: string, after: number): string | und
   return undefined;
 }
 
-function outcomesOf(scan: RunScan, clusterOf: (revisionId: string) => string | undefined, issue?: (kind: ScanIssue) => void): LessonOutcome[] {
+/** What became of the lesson's failure in this run and step after the event at `index`. */
+function judge(scan: RunScan, clusterId: string, stepId: string, index: number): { outcome: Outcome; at?: string } {
+  // The latest matching failure by event position decides, so retries can cross watermarks.
+  let failure: RunScan["failures"][number] | undefined;
+  for (const f of scan.failures) {
+    if (f.index > index && f.record.stepId === stepId && f.clusters.has(clusterId)
+      && (failure === undefined || f.index > failure.index)) failure = f;
+  }
+  if (failure !== undefined) return { outcome: "not-holding", at: failure.record.at };
+  const success = scan.terminal ? succeededAt(scan, stepId, index) : undefined;
+  return success !== undefined ? { outcome: "held", at: success } : { outcome: "unknown" };
+}
+
+function outcomesOf(scan: RunScan, clusterOf: (revisionId: string) => string | undefined, issue?: (kind: ScanIssue) => void): ObservedOffer[] {
   // First offer of each revision to each step id.
   const offers = new Map<string, { revisionId: string; stepId: string; index: number; at: string }>();
   for (const [index, event] of scan.events.entries()) {
@@ -116,31 +138,124 @@ function outcomesOf(scan: RunScan, clusterOf: (revisionId: string) => string | u
       if (!offers.has(key)) offers.set(key, { revisionId, stepId, index, at: str(event.at) ?? "" });
     }
   }
-  const out: LessonOutcome[] = [];
+  const out: ObservedOffer[] = [];
   for (const offer of offers.values()) {
     const clusterId = clusterOf(offer.revisionId);
     if (clusterId === undefined) { issue?.("unattributed-offer"); continue; } // an offer whose revision left the sidecar: nothing to attribute it to
-    const base = { revisionId: offer.revisionId, clusterId, runId: scan.runId, stepId: offer.stepId };
-    // The latest matching failure by event position decides, so retries can cross watermarks.
-    let failure: RunScan["failures"][number] | undefined;
-    for (const f of scan.failures) {
-      if (f.index > offer.index && f.record.stepId === offer.stepId && f.clusters.has(clusterId)
-        && (failure === undefined || f.index > failure.index)) failure = f;
-    }
-    if (failure !== undefined) { out.push({ ...base, outcome: "not-holding", at: failure.record.at }); continue; }
-    const success = scan.terminal ? succeededAt(scan, offer.stepId, offer.index) : undefined;
-    out.push(success !== undefined ? { ...base, outcome: "held", at: success } : { ...base, outcome: "unknown", at: offer.at });
+    const base = { revisionId: offer.revisionId, clusterId, runId: scan.runId, stepId: offer.stepId, offeredAt: offer.at };
+    out.push({ ...base, at: offer.at, ...judge(scan, clusterId, offer.stepId, offer.index), reportedUse: reportedUse(scan, offer) });
   }
   return out;
 }
 
-/** Attribute only identities retained by the caller's verified sidecar selection. */
-export async function observedOutcomes(store: string, root: string, revisions: ReadonlyMap<string, string>) {
+/** The step's state by its harvest id: `<step>` or `<step>/<step>` through subflows. */
+function stepState(steps: Record<string, unknown> | undefined, stepId: string): Record<string, unknown> | undefined {
+  let state: Record<string, unknown> | undefined;
+  for (const id of stepId.split("/")) {
+    state = record(steps?.[id]);
+    steps = record(record(state?.sub)?.steps);
+  }
+  return state;
+}
+
+function mentions(value: unknown, marker: string): boolean {
+  if (typeof value === "string") return value.includes(marker);
+  if (Array.isArray(value)) return value.some((entry) => mentions(entry, marker));
+  const fields = record(value);
+  return fields !== undefined && Object.values(fields).some((entry) => mentions(entry, marker));
+}
+
+/** The first answer of the offered step (for a fan-out: of an item that got the lesson) that names it as followed. */
+function reportedUse(scan: RunScan, offer: { revisionId: string; stepId: string; at: string }): ReportedUse | null {
+  const state = stepState(scan.steps, offer.stepId);
+  const items = record(state?.fanout)?.items;
+  const holders = Array.isArray(items)
+    ? items.map(record).filter((item) => Array.isArray(item?.lessons) && item.lessons.some((pin) => record(pin)?.revisionId === offer.revisionId))
+    : [state];
+  const marker = followedMarker(offer.revisionId);
+  const found = holders.flatMap((holder) => Array.isArray(holder?.attempts) ? holder.attempts.map(record) : [])
+    .flatMap((attempt) => {
+      const at = str(attempt?.at);
+      const number = attempt?.attempt;
+      return at !== undefined && at >= offer.at && typeof number === "number" && mentions(attempt!.result, marker) ? [{ at, attempt: number }] : [];
+    });
+  return found.sort((a, b) => a.at < b.at ? -1 : 1)[0] ?? null;
+}
+
+/** Below this many known results on either side the two counts say too little. */
+export const MIN_KNOWN_RESULTS = 5;
+export interface GroupCount { runs: number; held: number; cameBack: number; unknown: number }
+export interface ComparisonGroup {
+  revisionId: string; clusterId: string; flow: string; steps: string[];
+  /** From the first offer of this revision until another took its place, the lesson was withdrawn, or now (null). */
+  from: string; to: string | null;
+  offered: GroupCount; without: GroupCount;
+  /** The runs behind `without`. */
+  others: Array<{ runId: string; stepId: string; at: string; outcome: Outcome }>;
+  minKnown: number; tooFew: boolean;
+}
+
+function countOf(rows: ReadonlyArray<{ outcome: Outcome }>): GroupCount {
+  const of = (outcome: Outcome) => rows.filter((row) => row.outcome === outcome).length;
+  return { runs: rows.length, held: of("held"), cameBack: of("not-holding"), unknown: of("unknown") };
+}
+
+/**
+ * Runs of the same flow and step in the same period that got no text of the lesson, counted beside those that got this
+ * one. Two counts next to each other: the runs can differ in other ways, so nothing here says what caused a result.
+ */
+function comparisonGroups(scans: RunScan[], offers: ObservedOffer[], closedAt: ReadonlyMap<string, readonly string[]>): ComparisonGroup[] {
+  const groups: ComparisonGroup[] = [];
+  for (const revisionId of new Set(offers.map((offer) => offer.revisionId))) {
+    const own = offers.filter((offer) => offer.revisionId === revisionId && offer.offeredAt !== "");
+    if (own.length === 0) continue;
+    const { clusterId } = own[0]!;
+    const from = own.map((offer) => offer.offeredAt).sort()[0]!;
+    const ends = [...offers.filter((offer) => offer.clusterId === clusterId && offer.revisionId !== revisionId).map((offer) => offer.offeredAt),
+      ...closedAt.get(clusterId) ?? []].filter((at) => at > from).sort();
+    const to = ends[0] ?? null;
+    const within = (at: string) => at >= from && (to === null || at < to);
+    const runs = new Set(own.map((offer) => offer.runId));
+    const flows = new Set(scans.filter((scan) => runs.has(scan.runId)).map((scan) => scan.flowName));
+    const flow = [...flows][0];
+    if (flow === undefined || flows.size !== 1) continue; // a lesson belongs to one flow; anything else is not comparable
+    const steps = [...new Set(own.map((offer) => offer.stepId))].sort();
+    const gotIt = new Set(offers.filter((offer) => offer.clusterId === clusterId).map((offer) => `${offer.runId}\u0000${offer.stepId}`));
+    const others: ComparisonGroup["others"] = [];
+    for (const scan of scans) {
+      if (scan.flowName !== flow) continue;
+      for (const stepId of steps) {
+        if (gotIt.has(`${scan.runId}\u0000${stepId}`)) continue;
+        const index = scan.events.findIndex((event) => ISSUING.has(str(event.type) ?? "") && str(event.stepId) === stepId);
+        const event = scan.events[index];
+        const at = str(event?.at);
+        if (at === undefined || !within(at) || changedContract(event!, revisionId)) continue;
+        others.push({ runId: scan.runId, stepId, at, outcome: judge(scan, clusterId, stepId, index).outcome });
+      }
+    }
+    const offered = countOf(own.filter((offer) => within(offer.offeredAt)));
+    const without = countOf(others);
+    groups.push({ revisionId, clusterId, flow, steps, from, to, offered, without, others, minKnown: MIN_KNOWN_RESULTS,
+      tooFew: [offered, without].some((side) => side.held + side.cameBack < MIN_KNOWN_RESULTS) });
+  }
+  return groups;
+}
+
+/** The lesson was held back because this step no longer answers in the form the lesson is about: not a comparable run. */
+function changedContract(event: RawEvent, revisionId: string): boolean {
+  const suppressed = record(event.detail)?.lessonsSuppressed;
+  return Array.isArray(suppressed) && suppressed.map(record).some((row) => row?.revisionId === revisionId && row.reason === "contract-changed");
+}
+
+/** Attribute only identities retained by the caller's verified sidecar selection. `closedAt`: when each lesson was withdrawn. */
+export async function observedOutcomes(
+  store: string, root: string, revisions: ReadonlyMap<string, string>, closedAt: ReadonlyMap<string, readonly string[]> = new Map(),
+) {
   const issues: ScanIssue[] = [];
   const issue = (kind: ScanIssue) => { issues.push(kind); };
   const scans = await scanStore(store, root, issue);
   const offers = scans.flatMap((scan) => outcomesOf(scan, (id) => revisions.get(id), issue));
-  return { offers, issues };
+  return { offers, groups: comparisonGroups(scans, offers, closedAt), issues };
 }
 
 async function sidecarIndex(root: string): Promise<Map<string, PatchCandidate>> {

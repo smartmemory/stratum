@@ -273,7 +273,9 @@ describe("pin rendering", () => {
     expect(lessonBlock({ lessons: [
       { revisionId: "r1", clusterId: "c1", guidance: "First." },
       { revisionId: "r2", clusterId: "c2", guidance: "Second." },
-    ] })).toBe("\n\n## Lessons from prior runs\n- First.\n- Second.");
+    ] })).toBe("\n\n## Lessons from prior runs\n- First. (lesson r1)\n- Second. (lesson r2)\n\n"
+      + "If you followed one of these lessons, write [followed lesson <id>] with its id inside a text field you already return. "
+      + "Add no field for it, and write nothing about a lesson you did not follow.");
   });
 
   it("setPin writes and clears; event detail is empty without a pin", () => {

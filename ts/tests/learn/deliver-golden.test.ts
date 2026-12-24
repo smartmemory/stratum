@@ -111,7 +111,9 @@ async function trained(g: Golden, options: { apply?: boolean } = {}): Promise<{ 
   return { lesson, applyId: entry!.applyId };
 }
 
-const block = (guidance: string) => `\n\n${LESSONS_HEADING}\n- ${guidance}`;
+const block = (lesson: { revisionId: string; rendered: { guidance?: string } }) => `\n\n${LESSONS_HEADING}\n- ${lesson.rendered.guidance} (lesson ${lesson.revisionId.slice(0, 12)})\n\n`
+  + "If you followed one of these lessons, write [followed lesson <id>] with its id inside a text field you already return. "
+  + "Add no field for it, and write nothing about a lesson you did not follow.";
 
 describe("DELIVER-1 D7 stratum golden", () => {
   it("failures → auto-staged → applied → delivered and passes first time → retired → fails again", async () => {
@@ -133,7 +135,7 @@ describe("DELIVER-1 D7 stratum golden", () => {
     // Step 4: delivery on; the prompt bytes carry the exact approved guidance and the step passes first time.
     vi.stubEnv("STRATUM_LEARN_DELIVER", "1");
     const guided = await g.run();
-    expect(guided.firstPrompt).toBe("do plan" + block(lesson.rendered.guidance!));
+    expect(guided.firstPrompt).toBe("do plan" + block(lesson));
     expect(guided.firstAttemptFailed).toBe(false);
     const pinned = (await g.engine.audit(guided.runId)).steps.plan!;
     expect(pinned.lessons).toEqual([{ revisionId: lesson.revisionId, clusterId: lesson.clusterId, guidance: lesson.rendered.guidance }]);

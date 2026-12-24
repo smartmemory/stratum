@@ -217,9 +217,22 @@ export function pinEventDetail(pin: DeliveryPin | undefined): { lessons?: string
   };
 }
 
+/** The short name a prompt gives a lesson and a step's answer gives back. */
+export function lessonTag(revisionId: string): string {
+  return revisionId.slice(0, 12);
+}
+
+/** What an answer writes to say that it followed that lesson. The prompt never prints one, so a repeated prompt says nothing. */
+export function followedMarker(revisionId: string): string {
+  return `[followed lesson ${lessonTag(revisionId)}]`;
+}
+
+const REPORT_REQUEST = "If you followed one of these lessons, write [followed lesson <id>] with its id inside a text field you already return. "
+  + "Add no field for it, and write nothing about a lesson you did not follow.";
+
 /** D4 block, appended to the rendered `do` after a blank line; "" without pinned lessons. */
 export function lessonBlock(state: PinnedState | undefined): string {
   const lessons = state?.lessons ?? [];
   if (lessons.length === 0) return "";
-  return `\n\n${LESSONS_HEADING}\n${lessons.map((lesson) => `- ${lesson.guidance}`).join("\n")}`;
+  return `\n\n${LESSONS_HEADING}\n${lessons.map((lesson) => `- ${lesson.guidance} (lesson ${lessonTag(lesson.revisionId)})`).join("\n")}\n\n${REPORT_REQUEST}`;
 }

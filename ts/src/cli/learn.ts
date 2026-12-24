@@ -5,7 +5,7 @@ import { canonicalizeRecordRoots, canonicalWorkspace } from "../learn/workspace.
 import { resolveLearnConfig } from "../config/learn.js";
 import { unreviewedLessons, type UnreviewedLesson } from "../learn/unreviewed.js";
 import { lessonReviews, type LessonReview } from "../learn/outcomes.js";
-import { appendLifecycle, LifecycleError, readLifecycle, type LifecycleKind, type LifecycleRow, type ReviewKind } from "../learn/lifecycle.js";
+import { appendLifecycle, decideProposal, LifecycleConflict, LifecycleError, proposeLesson, readLifecycle, type LifecycleKind, type LifecycleRow, type ReviewKind } from "../learn/lifecycle.js";
 import { harvest } from "../learn/harvest.js";
 import { classify } from "../learn/classify.js";
 import {
@@ -28,6 +28,9 @@ const USAGE =
   "       stratum learn retire <clusterId> --reason <text> (--fix-ref <sha> | --withdrawn) [--root <dir>]\n" +
   "       stratum learn <dismiss|reactivate> <clusterId> --reason <text> [--root <dir>]\n" +
   "       stratum learn ack <clusterId> --reason <text> [--kind <review>] [--root <dir>]\n" +
+  "       stratum learn propose <revisionId> --reason <text> --measure <text> --review-on <YYYY-MM-DD> [--lane <name>] [--root <dir>]\n" +
+  "       stratum learn decide <proposalId> (--approve | --decline) --reason <text> [--root <dir>]\n" +
+  "       (these six also take --by <who> and --seen <n>; ack takes --proposal <proposalId> when it is that proposal's review)\n" +
   "       stratum learn egress <drain [--run <id>]|verify --run <id>|retry-dead --run <id>>";
 
 function flag(args: string[], name: string): boolean {
@@ -59,6 +62,8 @@ export async function learnCommand(args: string[]): Promise<number> {
     case "dismiss":
     case "reactivate":
     case "ack":
+    case "propose":
+    case "decide":
       return lifecycleCommand(subcommand, rest);
     case "harvest":
       return harvestCommand(rest);
@@ -392,17 +397,29 @@ function egressUsage(problem?: string): number {
   return 2;
 }
 
+/** The one staged revision a short id means. */
+async function resolveRevisionId(root: string, given: string): Promise<string> {
+  if (!/^[a-f0-9]{1,63}$/.test(given)) return given;
+  const matches = [...new Set((await readCandidates(sidecarDir(root))).map((row) => row.revisionId))].filter((id) => id.startsWith(given));
+  if (matches.length > 1) throw new LifecycleError(`${given} is the start of ${matches.length} lesson texts, use more of the id`);
+  return matches[0] ?? given;
+}
+
+const SWITCHES: Partial<Record<LifecycleKind, string[]>> = { retire: ["--withdrawn"], decide: ["--approve", "--decline"] };
+const OPTIONS: Partial<Record<LifecycleKind, string[]>> = {
+  retire: ["--fix-ref"], ack: ["--kind", "--proposal"], propose: ["--measure", "--review-on", "--lane"],
+};
+
 async function lifecycleCommand(kind: LifecycleKind, args: string[]): Promise<number> {
   try {
     const values = new Map<string, string>();
     let clusterId: string | undefined;
-    let withdrawn = false;
+    const switches = new Set<string>();
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
-      if (arg === "--withdrawn" && kind === "retire" && !withdrawn) {
-        withdrawn = true;
-      } else if (["--root", "--reason", ...(kind === "retire" ? ["--fix-ref"] : []),
-        ...(kind === "ack" ? ["--kind"] : [])].includes(arg)) {
+      if (SWITCHES[kind]?.includes(arg) && !switches.has(arg)) {
+        switches.add(arg);
+      } else if (["--root", "--reason", "--by", "--seen", ...OPTIONS[kind] ?? []].includes(arg)) {
         const value = args[++i];
         if (values.has(arg) || value === undefined || value.startsWith("--")) {
           throw new LifecycleError(`${arg} requires one value`);
@@ -414,18 +431,39 @@ async function lifecycleCommand(kind: LifecycleKind, args: string[]): Promise<nu
         throw new LifecycleError(`unexpected argument: ${arg}`);
       }
     }
-    const input: Omit<LifecycleRow, "at"> = { clusterId: clusterId ?? "", kind, reason: values.get("--reason") ?? "" };
+    const reason = values.get("--reason") ?? "";
+    const by = values.has("--by") ? { by: values.get("--by")! } : {};
+    const seen = values.has("--seen") ? Number(values.get("--seen")) : undefined;
+    if (seen !== undefined && !(Number.isInteger(seen) && seen >= 0)) throw new LifecycleError("--seen must be a whole number");
+    const project = await canonicalWorkspace(values.get("--root") ?? process.cwd());
+    if (kind === "propose") {
+      const revisionId = await resolveRevisionId(project, clusterId ?? "");
+      const lane = values.has("--lane") ? { lane: values.get("--lane")! } : {};
+      const row = await proposeLesson(project, { revisionId, reason, measure: values.get("--measure") ?? "",
+        reviewOn: values.get("--review-on") ?? "", ...lane, ...by }, seen);
+      process.stdout.write(JSON.stringify(row) + "\n");
+      return 0;
+    }
+    if (kind === "decide") {
+      if (switches.size !== 1) throw new LifecycleError("say --approve or --decline");
+      const decision = switches.has("--approve") ? "approved" as const : "declined" as const;
+      const row = await decideProposal(project, { proposalId: clusterId ?? "", decision, reason, ...by }, seen);
+      process.stdout.write(JSON.stringify(row) + "\n");
+      return 0;
+    }
+    const input: Omit<LifecycleRow, "at"> = { clusterId: clusterId ?? "", kind, reason, ...by };
     if (values.has("--fix-ref")) input.fixRef = values.get("--fix-ref")!;
-    if (withdrawn) input.withdrawn = true;
+    if (switches.has("--withdrawn")) input.withdrawn = true;
     if (values.has("--kind")) input.ackKinds = [values.get("--kind") as ReviewKind];
-    const root = await canonicalWorkspace(values.get("--root") ?? process.cwd());
-    input.clusterId = await resolveClusterId(root, input.clusterId);
-    const row = await appendLifecycle(root, input);
+    if (values.has("--proposal")) input.proposalId = values.get("--proposal")!;
+    input.clusterId = await resolveClusterId(project, input.clusterId);
+    const row = await appendLifecycle(project, input, seen);
     process.stdout.write(JSON.stringify(row) + "\n");
-    if (kind === "retire" || kind === "dismiss") await sayTextStays(root, row.clusterId, args);
+    if (kind === "retire" || kind === "dismiss") await sayTextStays(project, row.clusterId, args);
     return 0;
   } catch (error) {
     process.stderr.write(`stratum learn ${kind}: ${error instanceof Error ? error.message : String(error)}\n`);
-    return error instanceof LifecycleError ? 2 : 1;
+    // 3: the history has grown since the caller read it. Read again, then decide again.
+    return error instanceof LifecycleConflict ? 3 : error instanceof LifecycleError ? 2 : 1;
   }
 }

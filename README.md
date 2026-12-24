@@ -1095,7 +1095,7 @@ tools the TS server exposes). There is no TS installer yet.
 
 ## CLI Reference
 
-Use `stratum learn evidence --json [--root DIR] [--flows DIR]` to inspect [lesson history](docs/features/STRAT-LEARN-EVIDENCE-1/design.md) locally. This read includes decisions even with learning off. Check issues before interpreting missing outcomes. An offer alone cannot establish that anyone followed the guidance.
+Use `stratum learn evidence --json [--root DIR] [--flows DIR]` to inspect [lesson history](docs/features/STRAT-LEARN-EVIDENCE-1/design.md) locally. This read includes decisions even with learning off. Check issues before interpreting missing outcomes. An offer alone cannot establish that anyone followed the guidance: use is shown only where a step's own answer named the lesson. `stratum learn propose`, `decide` and `ack --proposal` record a proposed text, the decision on it and its review.
 
 Two bins, both run with node from the checkout:
 
