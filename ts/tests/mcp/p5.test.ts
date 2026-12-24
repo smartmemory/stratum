@@ -191,6 +191,10 @@ describe("P5 frozen MCP surface", () => {
       await call("stratum_resume", { runId: failing.runId });
       await call("stratum_resume", { runId: budget.runId });
 
+      // retry_preview: an open run goes on, a failed one starts over.
+      expect(await call("stratum_retry_preview", { runId: resumeReady.runId, spec: simpleFlow, input: { name: "x" }, workspaceRoot: root })).toMatchObject({ status: "continue" });
+      expect(await call("stratum_retry_preview", { runId: failing.runId, spec: failureFlow(), input: { name: "x" } })).toMatchObject({ status: "restart", reason: "run_failed" });
+
       // gate_resolve: ready, running via a fanout target, completed, failed,
       // and budget-exhausted via a gated dispatch.
       const gateReady = await gateWaiting(call, gateFlow);

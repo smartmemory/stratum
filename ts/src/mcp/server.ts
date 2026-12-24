@@ -37,7 +37,7 @@ const SERVER_VERSION: string = JSON.parse(
 ).version;
 
 export interface McpDependencies {
-  engine?: Pick<StratumEngine, "plan" | "stepDone" | "usageReport" | "commit" | "revert" | "resume" | "audit" | "gateResolve" | "flowPoll" | "flowRunBg" | "flowBgPoll" | "flowCancelBg" | "flowCancel" | "admitFlowAgent">;
+  engine?: Pick<StratumEngine, "plan" | "stepDone" | "usageReport" | "commit" | "revert" | "resume" | "retryPreview" | "audit" | "gateResolve" | "flowPoll" | "flowRunBg" | "flowBgPoll" | "flowCancelBg" | "flowCancel" | "admitFlowAgent">;
   runAgent?: typeof runAgent;
   pollBackgroundRun?: typeof pollBackgroundRun;
   cancelBackgroundRun?: typeof cancelBackgroundRun;
@@ -61,7 +61,7 @@ export interface McpDependencies {
 
 export type ToolName =
   | "stratum_distill"
-  | "stratum_validate" | "stratum_compile_speckit" | "stratum_plan" | "stratum_step_done" | "stratum_usage_report" | "stratum_resume" | "stratum_audit"
+  | "stratum_validate" | "stratum_compile_speckit" | "stratum_plan" | "stratum_step_done" | "stratum_usage_report" | "stratum_resume" | "stratum_retry_preview" | "stratum_audit"
   | "stratum_commit" | "stratum_revert"
   | "stratum_gate_resolve" | "stratum_flow_poll" | "stratum_flow_run_bg" | "stratum_flow_bg_poll" | "stratum_flow_cancel_bg" | "stratum_flow_cancel"
   | "stratum_agent_run" | "stratum_agent_poll" | "stratum_cancel_agent_run"
@@ -317,6 +317,12 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
         case "stratum_commit": response = { ...await engine.commit(string(request, "flow_id"), string(request, "label")) }; break;
         case "stratum_revert": response = await engine.revert(string(request, "flow_id"), string(request, "label")); break;
         case "stratum_resume": response = await engine.resume(string(request, "runId")); break;
+        case "stratum_retry_preview": response = {
+          ...await engine.retryPreview({
+            ...(typeof request.runId === "string" ? { runId: request.runId } : {}),
+            spec: request.spec, input: request.input, ...option(request, "workspaceRoot"),
+          }, registryOptions),
+        }; break;
         case "stratum_audit": response = auditResponse(await engine.audit(string(request, "runId"))); break;
         case "stratum_gate_resolve": response = await engine.gateResolve(string(request, "runId"), string(request, "stepId"), string(request, "decision") as "approve" | "revise" | "kill", string(request, "gateToken"), optionalString(request, "user_id"), optionalString(request, "note")); break;
         case "stratum_flow_poll": response = flowPollResponse(await engine.flowPoll(string(request, "runId"), optionalNumber(request, "cursor"))); break;

@@ -476,6 +476,20 @@ Compile a spec-kit tasks directory into a `.stratum.yaml` flow.
 
 Rehydrate a persisted flow into this server process (live-process reparenting) so a fresh session can continue a run it did not start.
 
+### `stratum_retry_preview`
+
+What a retry of a run would do, worked out without doing it. Nothing is resumed, planned or written.
+
+**Inputs:** `runId` (str, optional: the run to retry), `spec`, `input`, `workspaceRoot` (what the retry would be planned with)
+
+**Returns:** `status: "continue"` when the run is still open with the same plan, input and folder and nobody works on it: `stratum_resume` then hands out only the steps under `runAgain` and leaves those under `kept` alone. `status: "restart"` with a `reason` when it cannot go on (a failed, cancelled, completed or over-budget run never reopens): `stratum_plan` starts a new run, everything runs again and nothing is kept. A run planned with a policy bundle differs from the bare spec and reads as `plan_changed`.
+
+- `runAgain`, `kept`, `notRun`: the steps, a split step with its parts (`items: {total, kept}`), a step of a sub workflow as `parent/child`. `conditional` are steps that run only after a failure, a rejection or if a condition holds.
+- `invalidated`: steps whose recorded result no longer counts. With `previousRun.known: false` the old run could not be read and its results are unknown, not empty.
+- `joins`: for each step that several lines of work lead into, what it `has`, what it still `needs` and what it goes on `without`.
+- `reopens`: kept steps that run again after all if a person sends the work back at that gate.
+- `digest`: covers the plan, the input, the folder and the recorded state. Ask again right before acting and compare it.
+
 ### `stratum_flow_run_bg` / `stratum_flow_poll` / `stratum_flow_bg_poll` / `stratum_flow_cancel_bg`
 
 Detached background flow execution: start a flow under a background driver, poll its progress, cancel it. Survives the launching session.

@@ -1,5 +1,5 @@
 {
-  "surface": 26,
+  "surface": 27,
   "shapeLanguage": "Same shape language as events.json. Each tool declares its request shape and one response shape per status variant; a response's status field is implicit. Undeclared keys are contract violations.",
   "errors": {
     "consumer_dispatch_bg_unsupported": {
@@ -686,6 +686,188 @@
             "budget?": "object"
           },
           "revisionDigest": "string"
+        }
+      }
+    },
+    "stratum_retry_preview": {
+      "description": "What a retry of a run would run again, which passed steps it keeps, which recorded results stop counting and what each join still needs. Read-only: nothing is resumed, planned or written. status=continue: stratum_resume hands out only the steps under runAgain. status=restart: the old run cannot go on (reason says why), stratum_plan starts a new run and everything runs again.",
+      "request_notes": {
+        "runId": "The run to retry. Leave it out when there is none to go back to.",
+        "spec": "The workflow the retry would run, as it would be given to stratum_plan.",
+        "input": "The input the retry would be given.",
+        "workspaceRoot": "The project folder the retry would run in, as a full path."
+      },
+      "request": {
+        "runId?": "string",
+        "spec": "object",
+        "input": "object",
+        "workspaceRoot?": "string"
+      },
+      "responses": {
+        "continue": {
+          "previousRun": {
+            "known": "boolean",
+            "runId?": "string",
+            "status?": "string"
+          },
+          "runAgain": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "conditional": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "onlyIf": "string"
+            }
+          },
+          "notRun": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "reason": "string"
+            }
+          },
+          "kept": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "invalidated": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "joins": {
+            "$array": {
+              "stepId": "string",
+              "has": {
+                "$array": "string"
+              },
+              "needs": {
+                "$array": "string"
+              },
+              "without": {
+                "$array": "string"
+              }
+            }
+          },
+          "reopens": {
+            "$array": {
+              "stepId": "string",
+              "steps": {
+                "$array": "string"
+              }
+            }
+          },
+          "digest": "string"
+        },
+        "restart": {
+          "reason": "string",
+          "previousRun": {
+            "known": "boolean",
+            "runId?": "string",
+            "status?": "string"
+          },
+          "runAgain": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "conditional": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "onlyIf": "string"
+            }
+          },
+          "notRun": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "reason": "string"
+            }
+          },
+          "kept": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "invalidated": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "joins": {
+            "$array": {
+              "stepId": "string",
+              "has": {
+                "$array": "string"
+              },
+              "needs": {
+                "$array": "string"
+              },
+              "without": {
+                "$array": "string"
+              }
+            }
+          },
+          "reopens": {
+            "$array": {
+              "stepId": "string",
+              "steps": {
+                "$array": "string"
+              }
+            }
+          },
+          "digest": "string"
         }
       }
     },

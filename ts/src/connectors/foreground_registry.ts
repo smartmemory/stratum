@@ -521,6 +521,21 @@ function absorb(accumulated: SignalledGroups, id: string, meta: ForegroundRunMet
   return entry;
 }
 
+/** Read-only: does an agent of this flow still work? An unsettled entry counts while one of its processes answers, or
+ *  while the server that is about to start one is there. A process nobody can identify counts as working. */
+export async function flowAgentAlive(flowRunId: string, options: RegistryRootOptions & { identity?: ProcessIdentity } = {}): Promise<boolean> {
+  const identity = options.identity ?? processIdentity;
+  for (const { meta } of await scan(resolveRoot(options), flowRunId)) {
+    if (meta.state === "settled") continue;
+    const owners = meta.state === "starting" && meta.groups.length === 0
+      ? [{ childPid: meta.serverPid, procStartTime: meta.serverProcStartTime }] : meta.groups;
+    for (const { childPid, procStartTime: startTime } of owners) {
+      if (startTime === undefined ? await procStartTime(childPid) !== undefined : await identity(childPid, startTime) !== "dead") return true;
+    }
+  }
+  return false;
+}
+
 /** Steps 1-2 of §2.4: enumerate the flow's unsettled entries and send each recorded group its
  *  one SIGTERM, through the four identity gates. The bookkeeping it returns is carried into
  *  `reapFlowAgents` so nothing is double-counted across the rescan passes. */

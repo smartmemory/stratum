@@ -262,7 +262,7 @@ export function referencesInStep(step: Step, base: readonly (string | number)[])
 }
 
 /** Mirrors engine.dependencies(): direct `after` plus direct step-output references. */
-function dependencyIds(step: Step): Set<string> {
+export function dependencyIds(step: Step): Set<string> {
   const dependencies = new Set(step.after ?? []);
   for (const leaf of referencesInStep(step, [])) {
     for (const extracted of extractReferences(leaf.value) ?? []) {

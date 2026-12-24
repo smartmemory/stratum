@@ -14,6 +14,8 @@ import { extractReferences, type ExtractedReference, type PathSegment, type Refe
 import { type Flow, type Specification, type Step } from "../ir/schema.js";
 import { type ValidationError, validateSpec } from "../ir/validate.js";
 import { digest } from "./revision.js";
+import { flowAgentAlive } from "../connectors/foreground_registry.js";
+import { computeRetryPreview, type RetryPreview } from "./retry_preview.js";
 import { harvestStepId, lessonBlock, pinEventDetail, pinFor, setPin, type DeliveryPin } from "../learn/deliver.js";
 import { LearnInline } from "../learn/inline.js";
 import { unreviewedLessons, type UnreviewedLesson } from "../learn/unreviewed.js";
@@ -39,6 +41,8 @@ const DETERMINISTIC_REPORTED_FAILURE = /^FILES_OWNED_VIOLATION\b/;
 
 type BudgetVerdict = "flow" | "subflow" | "task";
 type SettledReceiptRecord = ReceiptRecord & { budgetVerdict?: "ok" | BudgetVerdict };
+
+export type { RetryPreview } from "./retry_preview.js";
 
 export interface EvaluatorContext {
   input: unknown;
@@ -639,15 +643,7 @@ export class StratumEngine {
     if (!effectiveValidation.ok) throw new SpecValidationError(effectiveValidation.errors);
     effectiveSpec = effectiveValidation.value;
     const flowName = effectiveSpec.flows.entry;
-    const parsedInput = effectiveValidation.inputs[flowName]?.safeParse(input);
-    if (!parsedInput) throw new Error("entry flow input contract missing after validation");
-    if (!parsedInput.success) {
-      throw new InputValidationError(parsedInput.error.issues.map((issue) => ({
-        code: "INPUT_CONTRACT_INVALID",
-        path: ["input", ...issue.path].map((part, index) => typeof part === "number" ? `[${part}]` : index === 0 ? part : `.${part}`).join(""),
-        message: issue.message,
-      })));
-    }
+    const entryInput = this.entryInput(effectiveValidation, input);
     const flow = effectiveSpec.flows[flowName];
     if (!flow) throw new Error("entry flow missing after validation");
     if (options.workspaceRoot === undefined) {
@@ -658,7 +654,7 @@ export class StratumEngine {
     for (const step of flow.steps) steps[step.id] = { status: "pending", attempts: [], spent: {} };
     const run: PersistedRun = {
       id: randomUUID(), spec: effectiveSpec, revisionDigest: digest(effectiveSpec), generationCounter: 0,
-      input: parsedInput.data, flowName, status: "running", flowSpent: {}, steps,
+      input: entryInput, flowName, status: "running", flowSpent: {}, steps,
       events: [{ at: now(), type: "planned" }],
       ...policyFields,
       // Canonicalize at plan time: a relative root must never re-resolve against a
@@ -673,6 +669,18 @@ export class StratumEngine {
       await this.persist(run);
       return this.withRevisionDigest(await this.advance(run, effectiveValidation.value, effectiveValidation.contracts), run);
     });
+  }
+
+  /** The entry flow's input as its contract reads it. Planning and the retry preview must see the same value. */
+  private entryInput(validation: Extract<ReturnType<typeof validateSpec>, { ok: true }>, input: unknown): unknown {
+    const parsed = validation.inputs[validation.value.flows.entry]?.safeParse(input);
+    if (!parsed) throw new Error("entry flow input contract missing after validation");
+    if (parsed.success) return parsed.data;
+    throw new InputValidationError(parsed.error.issues.map((issue) => ({
+      code: "INPUT_CONTRACT_INVALID",
+      path: ["input", ...issue.path].map((part, index) => typeof part === "number" ? `[${part}]` : index === 0 ? part : `.${part}`).join(""),
+      message: issue.message,
+    })));
   }
 
   async flowRunBg(specInput: unknown, input: unknown, options: PlanOptions = {}): Promise<{ runId: string; status: "running" }> {
@@ -1135,6 +1143,47 @@ export class StratumEngine {
     const flow = this.flowFor(run, validated.value);
     for (const step of flow.steps) if (step.fanout && run.steps[step.id]?.status === "running") this.scheduleFanout(run, step.id);
     return this.advance(run, validated.value, validated.contracts);
+  }
+
+  /** What a retry would run again, keep and drop. Reads the stored run and changes nothing (see retry_preview.ts). */
+  async retryPreview(
+    request: { runId?: string; spec: unknown; input: unknown; workspaceRoot?: string },
+    options: { registryRoot?: string } = {},
+  ): Promise<RetryPreview> {
+    const validation = validateSpec(request.spec);
+    if (!validation.ok) throw new SpecValidationError(validation.errors);
+    const input = this.entryInput(validation, request.input);
+    const run = request.runId === undefined ? "missing" as const : await this.storedRun(request.runId);
+    const busy = typeof run !== "string" && run.status === "running"
+      && (await this.leaseHeld(run.id) || await flowAgentAlive(run.id, options));
+    return computeRetryPreview({
+      spec: validation.value, input, run, busy, digest,
+      ...(request.runId !== undefined ? { runId: request.runId } : {}),
+      ...(request.workspaceRoot !== undefined ? { workspaceRoot: resolve(request.workspaceRoot) } : {}),
+      evaluate: (expression, context) => this.evaluator.evaluate(expression, context),
+    });
+  }
+
+  /** The durable record, or why there is none. A damaged one is not the same as none. */
+  private async storedRun(runId: string): Promise<PersistedRun | "missing" | "unreadable"> {
+    try {
+      return await this.store.load(runId);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "missing";
+      console.warn(`retry preview: run ${runId} cannot be read, its earlier results are unknown: ${message(error)}`);
+      return "unreadable";
+    }
+  }
+
+  /** A driver at work on this run. A lease nobody can read counts as held. */
+  private async leaseHeld(runId: string): Promise<boolean> {
+    try {
+      const lease = readDriverLeaseSync(this.store.root, runId);
+      return lease !== undefined && await this.identity(lease.pid, lease.startTime) !== "dead";
+    } catch (error) {
+      console.warn(`retry preview: the driver lease of run ${runId} cannot be read, counted as held: ${message(error)}`);
+      return true;
+    }
   }
 
   async audit(runId: string): Promise<AuditTrail> {
