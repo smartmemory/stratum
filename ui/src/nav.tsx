@@ -11,7 +11,7 @@ export type NavTarget =
   | { kind: "flow"; runId?: string; stepId?: string | null }
   | { kind: "feature"; code: string }
   | { kind: "gates"; runId?: string; stepId?: string | null }
-  | { kind: "runs"; filter?: string }
+  | { kind: "runs"; filter?: string; query?: string }
   | { kind: "builder" };
 
 export interface Nav {

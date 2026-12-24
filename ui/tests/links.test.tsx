@@ -255,6 +255,27 @@ describe("shell hash routes", () => {
     expect((await screen.findByRole("tab", { name: "stale" })).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("runs search: the text is in the hash, a reload and the way back from a run keep it, Back does not step through letters", async () => {
+    window.location.hash = "#/runs?filter=all";
+    const view = shell();
+    const box = () => screen.getByRole("textbox", { name: "search runs" }) as HTMLInputElement;
+    await screen.findByRole("tab", { name: "all" });
+    const before = window.history.length;
+    fireEvent.change(box(), { target: { value: "run-aaaa1111" } });
+    expect(hashNow()).toBe("#/runs?filter=all&q=run-aaaa1111");
+    expect(window.history.length).toBe(before);
+    fireEvent.click(await waitFor(() => { const row = view.container.querySelector('[data-run-id="run-aaaa1111"] .sui-runs-open'); expect(row).toBeTruthy(); return row!; }));
+    fireEvent.click(await screen.findByRole("button", { name: /^← runs$|runs/i }));
+    await waitFor(() => expect(hashNow()).toBe("#/runs?filter=all&q=run-aaaa1111"));
+    expect(box().value).toBe("run-aaaa1111");
+    view.unmount();
+    shell();
+    expect(box().value).toBe("run-aaaa1111");
+    expect(screen.getByRole("tab", { name: "all" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.change(box(), { target: { value: "" } });
+    expect(hashNow()).toBe("#/runs?filter=all");
+  });
+
   it("gates filter by run: a run's gate link carries the run, the inbox narrows, clear goes back", async () => {
     window.location.hash = "#/runs/run-aaaa1111";
     shell();

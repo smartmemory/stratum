@@ -20,6 +20,9 @@ export interface RunsListProps {
   /** The active filter tab, when the host keeps it (the shell puts it in the URL). Absent: the list keeps its own. */
   filter?: string;
   onFilterChange?: (filter: string) => void;
+  /** The search text, when the host keeps it (a reload loses it otherwise). Absent: the list keeps its own. */
+  query?: string;
+  onQueryChange?: (query: string) => void;
   /** Auto-refresh interval while "live" is on. */
   pollMs?: number;
   /** Clock for the stale and "last 7 d" rules; tests pin it. */
@@ -45,7 +48,7 @@ const FILTERS: Array<{ key: string; label: string; match: (run: RunSummary, now:
   { key: "complete", label: "complete", match: (run) => run.displayStatus === "complete" },
 ];
 
-export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, onOpenBuilder, filter: filterProp, onFilterChange, pollMs = 4000, now: nowProp }: RunsListProps) {
+export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, onOpenBuilder, filter: filterProp, onFilterChange, query: queryProp, onQueryChange, pollMs = 4000, now: nowProp }: RunsListProps) {
   const [live, setLive] = useState(false);
   const [localFilter, setLocalFilter] = useState("recent");
   const filter = filterProp ?? localFilter;
@@ -53,7 +56,12 @@ export function RunsList({ onOpenRun, onOpenFeature, onOpenFlow, onOpenGates, on
     setLocalFilter(key);
     onFilterChange?.(key);
   };
-  const [query, setQuery] = useState("");
+  const [localQuery, setLocalQuery] = useState("");
+  const query = queryProp ?? localQuery;
+  const setQuery = (text: string) => {
+    setLocalQuery(text);
+    onQueryChange?.(text);
+  };
   const { data: loaded, error } = useLoad((client) => client.listRuns(), [], live ? pollMs : 0);
   // COMP-SUBAPP-HOST-1: a host's selected feature narrows the list before any other filter; no host, every run.
   const feature = useHost()?.selection?.featureCode || null;

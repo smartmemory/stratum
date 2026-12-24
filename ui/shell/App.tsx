@@ -1,11 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DataClientProvider, GatesInbox, NavProvider, RunDetail, RunsList, type DataClient, type Nav, type NavTarget } from "../src";
 
 // Hash routes; the components never see them, they get callbacks and a NavProvider (the same seam Compose's
 // activeView switch uses). Everything the user can pick is in the hash, so Back and reload restore it:
-//   #/runs[?filter=stale]   #/runs/<id>[/<step>]   #/gates[?run=<id>]   #/builder[?run=<id>|?spec=<name>][&step=<id>]
+//   #/runs[?filter=stale][&q=<text>]   #/runs/<id>[/<step>]   #/gates[?run=<id>]   #/builder[?run=<id>|?spec=<name>][&step=<id>]
 export type Route =
-  | { view: "runs"; filter?: string }
+  | { view: "runs"; filter?: string; query?: string }
   | { view: "run"; runId: string; stepId?: string }
   | { view: "gates"; runId?: string }
   | { view: "builder"; runId?: string; spec?: string; stepId?: string };
@@ -17,7 +17,7 @@ export function parse(hash: string): Route {
   if (parts[0] === "runs" && parts[1]) return { view: "run", runId: parts[1], stepId: parts[2] };
   if (parts[0] === "gates") return { view: "gates", runId: params.get("run") ?? undefined };
   if (parts[0] === "builder") return { view: "builder", runId: params.get("run") ?? undefined, spec: params.get("spec") ?? undefined, stepId: params.get("step") ?? undefined };
-  return { view: "runs", filter: params.get("filter") ?? undefined };
+  return { view: "runs", filter: params.get("filter") ?? undefined, query: params.get("q") ?? undefined };
 }
 
 const enc = encodeURIComponent;
@@ -33,7 +33,7 @@ export function pathFor(target: NavTarget): string | null {
     case "step": return target.runId ? `/runs/${enc(target.runId)}/${enc(target.stepId)}` : null;
     case "flow": return `/builder${query([["run", target.runId], ["step", target.stepId]])}`;
     case "gates": return `/gates${query([["run", target.runId]])}`;
-    case "runs": return `/runs${query([["filter", target.filter]])}`;
+    case "runs": return `/runs${query([["filter", target.filter], ["q", target.query]])}`;
     case "builder": return "/builder";
     case "feature": return null;
   }
@@ -50,6 +50,15 @@ export function App({ client }: { client: DataClient }) {
     window.location.hash = path;
     setRoute(parse(window.location.hash));
   }, []);
+  // Typing in the search replaces the address, so Back does not step through letters.
+  const runsPath = (filter: string | undefined, text: string | undefined) => pathFor({ kind: "runs", filter: filter === "recent" ? undefined : filter, query: text })!;
+  const search = (filter: string | undefined, text: string) => {
+    window.history.replaceState(null, "", `#${runsPath(filter, text)}`);
+    setRoute(parse(window.location.hash));
+  };
+  // "Back to runs" goes to the list as it was left.
+  const list = useRef("/runs");
+  if (route.view === "runs") list.current = runsPath(route.filter, route.query);
   const nav = useMemo<Nav>(() => ({
     href: (target) => { const path = pathFor(target); return path ? `#${path}` : null; },
     open: (target) => { const path = pathFor(target); if (path) go(path); },
@@ -89,7 +98,9 @@ export function App({ client }: { client: DataClient }) {
               <RunsList
                 onOpenRun={openRun}
                 filter={route.filter ?? "recent"}
-                onFilterChange={(filter) => go(pathFor({ kind: "runs", filter: filter === "recent" ? undefined : filter })!)}
+                onFilterChange={(filter) => go(runsPath(filter, route.query))}
+                query={route.query ?? ""}
+                onQueryChange={(text) => search(route.filter, text)}
                 onOpenGates={(runId) => go(pathFor({ kind: "gates", runId })!)}
                 onOpenFlow={(runId) => go(pathFor({ kind: "flow", runId })!)}
                 onOpenBuilder={() => go("/builder")}
@@ -100,7 +111,7 @@ export function App({ client }: { client: DataClient }) {
                 runId={route.runId}
                 stepId={route.stepId ?? null}
                 onSelectStep={(stepId) => go(pathFor({ kind: "run", id: route.runId, stepId })!)}
-                onBack={() => go("/runs")}
+                onBack={() => go(list.current)}
                 onOpenRuns={() => go("/runs")}
                 onOpenGates={(runId) => go(pathFor({ kind: "gates", runId })!)}
                 onOpenFlow={(runId, stepId) => go(pathFor({ kind: "flow", runId, stepId })!)}
