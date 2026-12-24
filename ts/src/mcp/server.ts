@@ -321,6 +321,7 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
           ...await engine.retryPreview({
             ...(typeof request.runId === "string" ? { runId: request.runId } : {}),
             spec: request.spec, input: request.input, ...option(request, "workspaceRoot"),
+            ...(request.startOver === true ? { startOver: true } : {}),
           }, registryOptions),
         }; break;
         case "stratum_audit": response = auditResponse(await engine.audit(string(request, "runId"))); break;

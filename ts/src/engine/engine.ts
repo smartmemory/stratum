@@ -1147,7 +1147,7 @@ export class StratumEngine {
 
   /** What a retry would run again, keep and drop. Reads the stored run and changes nothing (see retry_preview.ts). */
   async retryPreview(
-    request: { runId?: string; spec: unknown; input: unknown; workspaceRoot?: string },
+    request: { runId?: string; spec: unknown; input: unknown; workspaceRoot?: string; startOver?: boolean },
     options: { registryRoot?: string } = {},
   ): Promise<RetryPreview> {
     const validation = validateSpec(request.spec);
@@ -1160,6 +1160,7 @@ export class StratumEngine {
       spec: validation.value, input, run, busy, digest,
       ...(request.runId !== undefined ? { runId: request.runId } : {}),
       ...(request.workspaceRoot !== undefined ? { workspaceRoot: resolve(request.workspaceRoot) } : {}),
+      ...(request.startOver === true ? { startOver: true } : {}),
       evaluate: (expression, context) => this.evaluator.evaluate(expression, context),
     });
   }

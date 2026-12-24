@@ -695,13 +695,15 @@
         "runId": "The run to retry. Leave it out when there is none to go back to.",
         "spec": "The workflow the retry would run, as it would be given to stratum_plan.",
         "input": "The input the retry would be given.",
-        "workspaceRoot": "The project folder the retry would run in, as a full path."
+        "workspaceRoot": "The project folder the retry would run in, as a full path.",
+        "startOver": "true when you will not go on with an open run for a reason of your own. The answer is then status=restart with reason start_over."
       },
       "request": {
         "runId?": "string",
         "spec": "object",
         "input": "object",
-        "workspaceRoot?": "string"
+        "workspaceRoot?": "string",
+        "startOver?": "boolean"
       },
       "responses": {
         "continue": {

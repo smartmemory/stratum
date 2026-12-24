@@ -30,7 +30,7 @@ export interface PreviewJoin { stepId: string; has: string[]; needs: string[]; w
 
 export type RestartReason =
   | "run_missing" | "run_unreadable" | "run_completed" | "run_failed" | "run_budget_exhausted" | "run_cancelled"
-  | "run_busy" | "plan_changed" | "input_changed" | "folder_changed";
+  | "run_busy" | "start_over" | "plan_changed" | "input_changed" | "folder_changed";
 
 export interface RetryPreview {
   status: "continue" | "restart";
@@ -55,6 +55,8 @@ export interface PreviewInputs {
   input: unknown;
   workspaceRoot?: string;
   runId?: string;
+  /** The caller will not go on with an open run, for a reason of its own. */
+  startOver?: boolean;
   run: PersistedRun | "missing" | "unreadable";
   /** Something of the old attempt still works on it. */
   busy: boolean;
@@ -94,12 +96,13 @@ export function computeRetryPreview(request: PreviewInputs): RetryPreview {
 
 // 2. Can the run go on?
 
-function restartReason({ run, spec, input, workspaceRoot, busy, digest }: PreviewInputs): RestartReason | undefined {
+function restartReason({ run, spec, input, workspaceRoot, busy, startOver, digest }: PreviewInputs): RestartReason | undefined {
   if (run === "missing") return "run_missing";
   if (run === "unreadable") return "run_unreadable";
   if (run.status !== "running") return `run_${run.status}`;
   if (run.cancelRequested === true) return "run_cancelled";
   if (busy) return "run_busy";
+  if (startOver === true) return "start_over";
   if (digest(run.spec) !== digest(spec)) return "plan_changed";
   if (digest(run.input) !== digest(input)) return "input_changed";
   return run.workspaceRoot === workspaceRoot ? undefined : "folder_changed";

@@ -480,7 +480,7 @@ Rehydrate a persisted flow into this server process (live-process reparenting) s
 
 What a retry of a run would do, worked out without doing it. Nothing is resumed, planned or written.
 
-**Inputs:** `runId` (str, optional: the run to retry), `spec`, `input`, `workspaceRoot` (what the retry would be planned with)
+**Inputs:** `runId` (str, optional: the run to retry), `spec`, `input`, `workspaceRoot` (what the retry would be planned with), `startOver` (bool, optional: the caller will not go on with an open run)
 
 **Returns:** `status: "continue"` when the run is still open with the same plan, input and folder and nobody works on it: `stratum_resume` then hands out only the steps under `runAgain` and leaves those under `kept` alone. `status: "restart"` with a `reason` when it cannot go on (a failed, cancelled, completed or over-budget run never reopens): `stratum_plan` starts a new run, everything runs again and nothing is kept. A run planned with a policy bundle differs from the bare spec and reads as `plan_changed`.
 

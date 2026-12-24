@@ -216,6 +216,16 @@ describe("what a retry runs again", () => {
     } finally { child.kill("SIGKILL"); }
   });
 
+  it("starts over when the caller cannot go on with an open run, and still names what that costs", async () => {
+    const { registryRoot, root, raw, engine, preview } = await setup();
+    const planned = await engine.plan(chain, { name: "Ada" });
+    await engine.stepDone(planned.runId, "read", ok);
+    const answer = await createToolDispatcher({ engine: raw, foregroundRegistryRoot: registryRoot })
+      .call("stratum_retry_preview", { runId: planned.runId, spec: chain, input: { name: "Ada" }, workspaceRoot: root, startOver: true });
+    expect(answer).toMatchObject({ status: "restart", reason: "start_over", previousRun: { known: true, status: "running" }, kept: [], invalidated: [{ stepId: "read" }] });
+    expect(answer.digest).not.toBe((await preview(chain, planned.runId)).digest);
+  });
+
   it("answers over the tool surface with the same calculation", async () => {
     const { root, registryRoot, raw, engine, preview } = await setup();
     const planned = await engine.plan(chain, { name: "Ada" });
