@@ -146,7 +146,7 @@ export async function lessonSelection(root: string) {
     }
     if (receipt.kind === "committed") applied.push({ revisionId: entry.revisionId, at: entry.at, reverted: receipt.state === "reverted" });
     if (receipt.kind !== "committed" || receipt.state !== "applied") {
-      fail(receipt.kind === "unreadable" ? "receipt-unreadable" : "receipt-not-applied");
+      fail(receipt.kind === "unreadable" ? "receipt-unreadable" : "receipt-not-applied", receipt.kind === "committed" ? "reverted" : undefined);
       continue;
     }
     // C2: exactly the private sha() used by apply/protocol.ts and learn/apply.ts.

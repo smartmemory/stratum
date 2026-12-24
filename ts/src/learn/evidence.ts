@@ -43,7 +43,9 @@ export async function lessonEvidence(store: string, workspace: string, now = new
   const { inline, deliver } = resolveLearnConfig({ projectRoot: root });
   const { candidates, lessons, diagnostics, applied } = await lessonSelection(root);
   const active = new Map(lessons.map((lesson) => [lesson.candidate.revisionId, lesson]));
-  const issues: string[] = diagnostics.map(({ reason }) => reason);
+  // A revert, a withdrawal and a later text are why a text is not offered now. The reading shows them, so they are no gap in it.
+  const issues: string[] = diagnostics.filter(({ reason, detail }) => reason !== "lifecycle-inactive" && reason !== "superseded-revision"
+    && !(reason === "receipt-not-applied" && detail === "reverted")).map(({ reason }) => reason);
   const revisions = [];
   const numbers = new Map<string, number>();
   for (const [revisionId, rows] of candidates) {

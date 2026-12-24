@@ -211,7 +211,9 @@ describe("later runs (B-LE, B-LO)", () => {
     const after = async () => (await s.evidence()).revisions.map((r) => r.applied);
     const applied = [[{ at: expect.any(String), reverted: true }], [{ at: expect.any(String), reverted: false }]];
     expect(await after()).toEqual(applied);
+    expect(report.issues, "a revert is history, not a gap in it").toEqual([]);
     await appendLifecycle(s.ws, { clusterId: next.clusterId, kind: "retire", withdrawn: true, reason: "x" });
+    expect((await s.evidence()).issues, "and so is a withdrawal").toEqual([]);
     expect(await after(), "a withdrawal takes nothing out of the history").toEqual(applied);
     expect(report.revisions.map((r) => [r.revisionId, r.number, r.recurrence.distinctRuns]))
       .toEqual([[s.first.revisionId, 1, 1], [next.revisionId, 2, 2]]);
