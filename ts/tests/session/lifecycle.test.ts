@@ -3,7 +3,7 @@ import { chmodSync, existsSync, readFileSync, utimesSync, writeFileSync } from "
 import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { HopData } from "../../src/session/index.js";
-import { backend, HAVE_OPS, openAll, suite } from "./fixture.js";
+import { backend, HAVE_OPS, OPEN_ELAPSED_MIN, openAll, openPct, putReading, suite } from "./fixture.js";
 
 /**
  * SESSION-MGMT-1-U2-FU1 F2 (plan.md "Tests: golden flow"): one joined lifecycle on ONE fixture, in order:
@@ -43,6 +43,8 @@ describe.skipIf(!HAVE_OPS)("U2 lifecycle on one fixture: policy, status, launch 
   it("every door answers on the same fixture and the launched job is visible to jobs list", async () => {
     const fx = S.fixture();
     openAll(fx);
+    // One seat has the most room: between equal seats the picker rotates with the clock (usage_watch.py pick_rotation), so two picks may differ.
+    putReading(fx, "seat2", openPct(fx) / 2, OPEN_ELAPSED_MIN);
     const session = `${S.token}-s`;
     const label = `${S.token}-lc`;
     const brief = join(fx.root, "brief.md");

@@ -63,6 +63,21 @@ const GATE_DOC: Doc = {
 const FLEET_DOC: Doc = { count: 1, max: 16, jobs: [{ session: "s", label: "l", pid: 42 }] };
 const REFUSAL = { refused: true, reason: "LAUNCH_GATE_MAX_RECENT is not a number (value not shown)" };
 
+/** The optional keys the scripts print since 2026-11 (usage_watch.py status_data, launch_gate.py status_data), all at once. */
+const ACCOUNT_ADDED: Doc = {
+  burn_pct_per_day: 11.7, room_pct_per_day: 17.3, days_elapsed: 3.8, days_left: null,
+  burn_rate: { five_h_pct_per_h: null, seven_d_pct_per_h: 1.2, span_s: null, as_of: null, why: "5h: no snapshot for the account" },
+  retired: false, retire_state: "", today_pts: 3.5, codex_daily: { cap_pct: 20, state: "ok", off: false }, codex_credits: { balance: 10, as_of: 1, source: "reading" },
+  seat_idle: { used_pct: 3, hours_left: 20.5, ready_units: 2 }, network_error: true, network_error_detail: { reason: "timeout", at: 1, age_s: 5 },
+};
+const RECOMMENDATION_ADDED: Doc = {
+  code: "all-at-cap", soonest: null, soonest_reset: "seat1", preferred: "seat1", max_preferred: true, day_budget_all_spent: true, meter: "overall", pace_comparisons: {},
+};
+const GATE_ADDED: Doc = { author_bypass: { on: true, kinds: ["author"] }, priority: { on: true, age_s: 3600 }, remote: { runners: "on", hosts: { od1: { slots_busy: 0 } } } };
+const withAccount = (fx: Fixture, extra: Doc): Doc => edit(usageDoc(fx), (c) => { Object.assign((c.accounts as Doc[])[0]!, extra); });
+const withRecommendation = (fx: Fixture, extra: Doc): Doc => edit(usageDoc(fx), (c) => { Object.assign(c.recommendation as Doc, extra); });
+const withWaiting = (extra: Doc): Doc => edit(GATE_DOC, (c) => { Object.assign(((c.queue as Doc).waiting as Doc[])[0]!, extra); });
+
 /**
  * One row per member of the class "a script answer the door must accept or turn into a named refusal": the closed
  * shape (missing key, extra key, wrong type at each level), the ruling-1 additions, the refusal record, and the exit map.
@@ -116,6 +131,20 @@ const ROWS: Row[] = [
     doc: (fx) => edit(usageDoc(fx), (c) => { delete (c.accounts as Doc[])[1]!.pace; }), expect: "backend-error" },
   { name: "status: usage recommendation extra key", op: "status", script: "usage_watch",
     doc: (fx) => edit(usageDoc(fx), (c) => { (c.recommendation as Doc).command = "x"; }), expect: "backend-error" },
+  { name: "status: usage top-level network_error", op: "status", script: "usage_watch", doc: (fx) => ({ ...usageDoc(fx), network_error: false }), expect: "ok" },
+  { name: "status: usage top-level network_error not a boolean", op: "status", script: "usage_watch", doc: (fx) => ({ ...usageDoc(fx), network_error: "no" }), expect: "backend-error" },
+  { name: "status: usage account with every key the script prints today", op: "status", script: "usage_watch", doc: (fx) => withAccount(fx, ACCOUNT_ADDED), expect: "ok" },
+  { name: "status: usage account wrong type for one of them", op: "status", script: "usage_watch", doc: (fx) => withAccount(fx, { network_error_detail: "timeout" }), expect: "backend-error" },
+  { name: "status: usage account rate field a string", op: "status", script: "usage_watch", doc: (fx) => withAccount(fx, { days_left: "3" }), expect: "backend-error" },
+  { name: "status: usage recommendation with every key pick prints today", op: "status", script: "usage_watch", doc: (fx) => withRecommendation(fx, RECOMMENDATION_ADDED), expect: "ok" },
+  { name: "status: usage recommendation pace-held without a choice", op: "status", script: "usage_watch", doc: (fx) => withRecommendation(fx, { choice: null, code: "pace-held" }), expect: "ok" },
+  { name: "status: usage recommendation code outside the enum", op: "status", script: "usage_watch", doc: (fx) => withRecommendation(fx, { code: "later" }), expect: "backend-error" },
+  { name: "status: gate with author_bypass, priority and remote", op: "status", script: "launch_gate", doc: () => ({ ...GATE_DOC, ...GATE_ADDED }), expect: "ok" },
+  { name: "status: gate priority extra key", op: "status", script: "launch_gate", doc: () => ({ ...GATE_DOC, priority: { on: true, age_s: 1, other: 1 } }), expect: "backend-error" },
+  { name: "status: gate remote without hosts", op: "status", script: "launch_gate", doc: () => ({ ...GATE_DOC, remote: { runners: "on" } }), expect: "backend-error" },
+  { name: "status: gate waiting item with class and fleet_cap", op: "status", script: "launch_gate", doc: () => withWaiting({ class: "P1", fleet_cap: { max: 8, source: "env" } }), expect: "ok" },
+  { name: "status: gate waiting item class a number", op: "status", script: "launch_gate", doc: () => withWaiting({ class: 1 }), expect: "backend-error" },
+  { name: "status: gate fleet source", op: "status", script: "launch_gate", doc: () => edit(GATE_DOC, (c) => { (c.fleet as Doc).source = "battery-guard"; }), expect: "ok" },
   { name: "status: usage exit 1 with no JSON (traceback)", op: "status", script: "usage_watch", doc: () => "", exit: 1, expect: "backend-error", record: false },
   { name: "fleet: one job, count 1", op: "fleet", script: "launch_gate", doc: () => FLEET_DOC, expect: "ok" },
   { name: "fleet: jobs.length differs from count", op: "fleet", script: "launch_gate", doc: () => ({ ...FLEET_DOC, count: 2 }), expect: "backend-error" },

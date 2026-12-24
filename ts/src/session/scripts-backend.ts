@@ -223,6 +223,8 @@ const JOB_OUTCOMES = ["passed", "failed", "superseded"] as const;
 const DIAGNOSTIC_KINDS = ["bad-line", "degraded", "source-unreadable"] as const;
 const DIAGNOSTIC_SOURCES = ["registry", "priority", "queue"] as const;
 
+/** Every `code` the pick record can carry (usage_watch.py pick/_choice). Only `all-at-cap` comes with a choice; `ahead-of-pace` alone exits 3. */
+const PICK_CODES = ["ahead-of-pace", "pace-held", "all-at-cap", "no-launch-function"] as const;
 /** contract `operations.pick.script_output.choice`. */
 const PICK_CHOICE_FIELDS: FieldTable = [
   ["id", isString, "a string"], ["vendor", (v) => isOneOf(VENDORS, v), `one of ${VENDORS.join(", ")}`], ["label", isStringOrNull, "string|null"], ["command", isString, "a string"],
@@ -249,7 +251,7 @@ function pickValidator(input: PickInput): Validator {
       const wrong = tableProblem("pick output choice", doc.choice, PICK_CHOICE_FIELDS, []);
       if (wrong !== null) return wrong;
     }
-    if (doc.code !== undefined && doc.code !== "ahead-of-pace") return "pick output code is not 'ahead-of-pace'";
+    if (doc.code !== undefined && !isOneOf(PICK_CODES, doc.code)) return `pick output code is not one of ${PICK_CODES.join(", ")}`;
     if (doc.seats !== undefined) {
       if (!Array.isArray(doc.seats)) return "pick output seats is not an array";
       for (const seat of doc.seats) {
@@ -260,7 +262,7 @@ function pickValidator(input: PickInput): Validator {
     }
     // The exit and the record must agree (usage_watch.py:3254).
     if (exit === 0 && doc.choice === null) return "pick exit 0 without a choice";
-    if (exit === 1 && (doc.choice !== null || doc.code !== undefined)) return "pick exit 1 with a choice or a code";
+    if (exit === 1 && (doc.choice !== null || doc.code === "ahead-of-pace")) return "pick exit 1 with a choice or with code 'ahead-of-pace'";
     if (exit === 3 && (doc.choice !== null || doc.code !== "ahead-of-pace")) return "pick exit 3 without code 'ahead-of-pace'";
     return null;
   };
@@ -400,6 +402,7 @@ function closedProblem(what: string, record: unknown, required: FieldTable, opti
 
 const arrayOf = (test: (value: unknown) => boolean) => (value: unknown): boolean => Array.isArray(value) && value.every(test);
 const isNumberOrNull = (value: unknown): boolean => value === null || isFiniteNumber(value);
+const isBoolean = (value: unknown): boolean => typeof value === "boolean";
 /** Both scripts' refusal: `{refused: true, reason}` on stdout (launch_gate.py:723-742, ops json-contract.json "launch_gate status".refused). */
 const GATE_REFUSED_FIELDS: FieldTable = [["refused", (v) => v === true, "true"], ["reason", isString, "a string"]];
 
@@ -412,6 +415,11 @@ const UW_ACCOUNT_OPTIONAL: FieldTable = [
   ["ceiling_pct", isFiniteNumber, "a finite number"], ["ceiling_source", isString, "a string"], ["reserved", (v) => typeof v === "boolean", "a boolean"],
   ["reserved_why", isString, "a string"], ["owner_sessions", Array.isArray, "an array"], ["unused_24h_pts", isNumberOrNull, "a finite number|null"],
   ["extra_windows", (v) => isRecord(v) || Array.isArray(v), "an object or array"], ["fable", (v) => v === null || isRecord(v), "an object|null"],
+  ["burn_pct_per_day", isNumberOrNull, "a finite number|null"], ["room_pct_per_day", isNumberOrNull, "a finite number|null"],
+  ["days_elapsed", isNumberOrNull, "a finite number|null"], ["days_left", isNumberOrNull, "a finite number|null"], ["burn_rate", isRecord, "an object"],
+  ["retired", isBoolean, "a boolean"], ["retire_state", isString, "a string"], ["today_pts", isFiniteNumber, "a finite number"],
+  ["codex_daily", isRecord, "an object"], ["codex_credits", isRecord, "an object"], ["seat_idle", isRecord, "an object"],
+  ["network_error", isBoolean, "a boolean"], ["network_error_detail", isRecord, "an object"],
 ];
 /** usage_watch's `recommendation` is the pick record for kind author (usage_watch.py status_data). */
 const UW_RECOMMENDATION_REQUIRED: FieldTable = [
@@ -419,16 +427,20 @@ const UW_RECOMMENDATION_REQUIRED: FieldTable = [
   ["reason", isString, "a string"], ["rule", isString, "a string"],
 ];
 const UW_RECOMMENDATION_OPTIONAL: FieldTable = [
-  ["code", (v) => v === "ahead-of-pace", "'ahead-of-pace'"],
+  ["code", (v) => isOneOf(PICK_CODES, v), `one of ${PICK_CODES.join(", ")}`],
   ["seats", arrayOf((seat) => isRecord(seat) && tableProblem("", seat, PICK_SEAT_REQUIRED, PICK_SEAT_OPTIONAL) === null), "an array of seat rows"],
+  ["soonest", isStringOrNull, "string|null"], ["soonest_reset", isString, "a string"], ["preferred", isString, "a string"],
+  ["max_preferred", isBoolean, "a boolean"], ["day_budget_all_spent", isBoolean, "a boolean"], ["meter", isStringOrNull, "string|null"],
+  ["pace_comparisons", isRecord, "an object"],
 ];
 const UW_STATUS_FIELDS: FieldTable = [
   ["generated_at", isFiniteNumber, "a finite number"], ["target_pct", isFiniteNumber, "a finite number"],
   ["accounts", Array.isArray, "an array"], ["recommendation", (v) => v === null || isRecord(v), "an object|null"],
 ];
+const UW_STATUS_OPTIONAL: FieldTable = [["network_error", isBoolean, "a boolean"]];
 
 const usageStatusValidator: Validator = (doc) => {
-  const top = closedProblem("usage_watch status", doc, UW_STATUS_FIELDS, []);
+  const top = closedProblem("usage_watch status", doc, UW_STATUS_FIELDS, UW_STATUS_OPTIONAL);
   if (top !== null) return top;
   const record = doc as Record<string, unknown>;
   for (const row of record.accounts as unknown[]) {
@@ -446,6 +458,11 @@ const GATE_WAITING_FIELDS: FieldTable = [
   ["engine", isString, "a string"], ["label", isStringOrNull, "string|null"], ["pid", isPosInt, "a positive integer"],
   ["waiting_s", isFiniteNumber, "a finite number"], ["alive", (v) => typeof v === "boolean", "a boolean"],
 ];
+/** `class` = the waiter's priority class; `fleet_cap` only when the waiter decides with another fleet cap than this caller. */
+const GATE_WAITING_OPTIONAL: FieldTable = [
+  ["class", isString, "a string"],
+  ["fleet_cap", (v) => closedProblem("fleet_cap", v, [["max", isFiniteNumber, "a finite number"], ["source", isString, "a string"]], []) === null, "{max: number, source: string}"],
+];
 const GATE_LAUNCHES_REQUIRED: FieldTable = [
   ["kept", isNonNegInt, "a non-negative integer"], ["recent", isNonNegInt, "a non-negative integer"],
   ["window_s", isFiniteNumber, "a finite number"], ["last_age_s", isNumberOrNull, "a finite number|null"],
@@ -455,6 +472,7 @@ const GATE_LIMITS_FIELDS: FieldTable = [
   ["spacing_s", isFiniteNumber, "a finite number"], ["max_recent", isNonNegInt, "a non-negative integer"], ["window_s", isFiniteNumber, "a finite number"],
 ];
 const GATE_FLEET_FIELDS: FieldTable = [["count", (v) => v === null || isNonNegInt(v), "a non-negative integer|null"], ["max", isNonNegInt, "a non-negative integer"]];
+const GATE_FLEET_OPTIONAL: FieldTable = [["source", isString, "a string"]];
 const GATE_STATUS_REQUIRED: FieldTable = [
   ["engines", isRecord, "an object"], ["queue", isRecord, "an object"], ["launches", isRecord, "an object"],
   ["load1", isFiniteNumber, "a finite number"], ["load_max", isFiniteNumber, "a finite number"],
@@ -473,9 +491,15 @@ const GATE_STATUS_REQUIRED: FieldTable = [
 const GATE_IDLE_FIELDS: FieldTable = [
   ["min", isFiniteNumber, "a finite number"], ["sampled", (v) => typeof v === "boolean", "a boolean"], ["pct", isNumberOrNull, "a finite number|null"],
 ];
+/** ops json-contract.json "launch_gate status".optional. */
+const GATE_STATUS_OPTIONAL: FieldTable = [
+  ["author_bypass", (v) => closedProblem("author_bypass", v, [["on", isBoolean, "a boolean"], ["kinds", arrayOf(isString), "an array of strings"]], []) === null, "{on: boolean, kinds: string[]}"],
+  ["priority", (v) => closedProblem("priority", v, [["on", isBoolean, "a boolean"], ["age_s", isFiniteNumber, "a finite number"]], []) === null, "{on: boolean, age_s: number}"],
+  ["remote", (v) => isRecord(v) && isRecord(v.hosts), "{runners, hosts: {...}}"],
+];
 const gateStatusValidator: Validator = (doc, exit) => {
   if (exit !== 0) return closedProblem("launch_gate status refusal", doc, GATE_REFUSED_FIELDS, []);
-  const top = closedProblem("launch_gate status", doc, GATE_STATUS_REQUIRED, []);
+  const top = closedProblem("launch_gate status", doc, GATE_STATUS_REQUIRED, GATE_STATUS_OPTIONAL);
   if (top !== null) return top;
   const record = doc as Record<string, unknown>;
   const engines = record.engines as Record<string, unknown>;
@@ -490,11 +514,11 @@ const gateStatusValidator: Validator = (doc, exit) => {
   ], []);
   if (queue !== null) return queue;
   for (const item of (record.queue as Record<string, unknown>).waiting as unknown[]) {
-    const wrong = closedProblem("launch_gate status queue.waiting item", item, GATE_WAITING_FIELDS, []);
+    const wrong = closedProblem("launch_gate status queue.waiting item", item, GATE_WAITING_FIELDS, GATE_WAITING_OPTIONAL);
     if (wrong !== null) return wrong;
   }
   return closedProblem("launch_gate status launches", record.launches, GATE_LAUNCHES_REQUIRED, [])
-    ?? closedProblem("launch_gate status fleet", record.fleet, GATE_FLEET_FIELDS, [])
+    ?? closedProblem("launch_gate status fleet", record.fleet, GATE_FLEET_FIELDS, GATE_FLEET_OPTIONAL)
     ?? closedProblem("launch_gate status limits", record.limits, GATE_LIMITS_FIELDS, []);
 };
 

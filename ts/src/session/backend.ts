@@ -125,7 +125,7 @@ export interface PickData {
   readonly choice: PickChoice | null;
   readonly reason: string;
   readonly rule: string;
-  readonly code?: "ahead-of-pace";
+  readonly code?: "ahead-of-pace" | "pace-held" | "all-at-cap" | "no-launch-function";
   readonly seats?: readonly PickSeat[];
 }
 
