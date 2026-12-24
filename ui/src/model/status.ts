@@ -75,6 +75,7 @@ const EVENT_TOKENS: Record<string, [string, string]> = {
   fanout_attempt_result: ["kind-fanout", "#22d3ee"],
   fanout_merge: ["kind-fanout", "#22d3ee"],
   step_reset: ["running", "#f59e0b"],
+  command_interrupted: ["running", "#f59e0b"],
   usage_debit: ["budget", "#fbbf24"],
   completed: ["succeeded", "#10b981"],
   failed: ["failed", "#ef4444"],

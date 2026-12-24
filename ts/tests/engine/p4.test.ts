@@ -1277,6 +1277,11 @@ describe("P4 frozen contracts", () => {
         at: "2026-08-30T00:00:00.000Z", type: "flow_cancelled",
         detail: { by: "fg", reason: "abort", burned: { steps: ["work"], items: 0 } },
       },
+      {
+        // Emitted for real, by a killed process, in evaluate-crash.test.ts.
+        at: "2026-12-24T00:00:00.000Z", type: "command_interrupted", stepId: "check",
+        detail: { attempt: 1, reason: "interrupted" },
+      },
     ];
 
     // Every emitted event validates against its frozen payload shape (default-deny).

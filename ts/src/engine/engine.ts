@@ -26,9 +26,10 @@ import { emitPolicyEvent as postPolicyEvent } from "../policy/smartmemory_client
 import type { EnforcementEvent, PolicyBundle, RuleVerdict } from "../policy/types.js";
 import { BUDGET_KEYS, BudgetLedger, type Budget, validConnectorTelemetry, validUsage } from "./ledger.js";
 import { commitCheckpoint, revertCheckpoint } from "./checkpoint.js";
+import { commandFiles, earlierCommandResult, endEarlierCommand, removeCommandFiles } from "./evaluate.js";
 import { acquireRunLock, cancelLockWaitMs, readDriverLeaseSync, releaseDriverLeaseSync, writeDriverLeaseSync, type RunLockOptions } from "./run_lock.js";
 import { buildReceipt, findReceipt, ReceiptValidationError, spineSpent, type ReceiptInput } from "./receipts.js";
-import { assertRunId, type AttemptRecord, type AttemptTelemetry, type AuditEvent, burnIssuances, type CarryEntry, type CarryProvenance, type FailureContext, type FanoutItemState, type FanoutState, type GateNote, type PersistedRun, type ReceiptRecord, type RunStatus, StateStore, type StepState } from "./state.js";
+import { assertRunId, type AttemptRecord, type AttemptTelemetry, type AuditEvent, burnIssuances, type CarryEntry, type CarryProvenance, type CommandRecord, type FailureContext, type FanoutItemState, type FanoutState, type GateNote, type PersistedRun, type ReceiptRecord, type RunStatus, StateStore, type StepState } from "./state.js";
 
 const execFileAsync = promisify(execFile);
 /** COMP-TUI-4-1: reported fanout failures that cannot change on a retry (same item, same files_owned). Compose prefixes
@@ -120,6 +121,9 @@ const evaluateRunResultSchema = z.discriminatedUnion("ok", [
 export type EvaluateRunner = (
   invocation: { command: string; input: unknown; timeoutMs: number },
   context: { workspaceRoot?: string },
+  /** Lets the result outlive this process: write it under `files`, and call `started` with the process
+   *  BEFORE the command does anything. A runner that ignores it runs as before, without that record. */
+  watch?: { files: string; started: (process: Pick<CommandRecord, "pid" | "processStart">) => Promise<void> },
 ) => Promise<EvaluateRunResult>;
 
 type EnsureOutcome = undefined | { kind: "fail"; reason: string } | { kind: "flow_budget" } | { kind: "subflow_budget"; reason: string };
@@ -419,6 +423,8 @@ export class StratumEngine {
   private readonly runLocks = new Map<string, Promise<unknown>>();
   private readonly persistLocks = new Map<string, Promise<unknown>>();
   private readonly scheduledFanouts = new Set<string>();
+  /** Output files of settled commands, removed after the save that stores their outcome. */
+  private readonly settledCommands = new Map<string, string[]>();
   // While a fanout executes, its run object is the in-process authority: every
   // entry point mutates THIS instance (not a fresh disk copy), so the fanout
   // can release the run lock across connector awaits without divergent copies.
@@ -1907,11 +1913,14 @@ export class StratumEngine {
           }
         }
         if (step.evaluate !== undefined) {
-          const attempt = state.attempts.length + 1;
+          let attempt = state.attempts.length + 1;
           const evaluate = step.evaluate;
-          // Deterministic, single-shot, and atomic: no intermediate `running`
-          // is persisted, so a crash mid-evaluate leaves the step `pending` and
-          // it re-runs on resume. `forceExhausted` terminalizes every failure —
+          const commandId = this.scopedId(scope, step.id);
+          // Deterministic and single-shot: no intermediate `running` is
+          // persisted, the step stays `pending` while `run.commands` names the
+          // process. After a crash the next pass finds that record and settles
+          // it first (`settleEarlierCommand`), so a second command never runs
+          // beside the first. `forceExhausted` terminalizes every failure —
           // retrying a deterministic evaluator is pointless (backtrack is S3).
           const evalFail = (reason: string) =>
             this.failAttempt(run, spec, contracts, scope, step, state, attempt, reason, {}, undefined, undefined, true);
@@ -1936,17 +1945,32 @@ export class StratumEngine {
             changed = true;
             break;
           }
+          const commandDigest = digest([evaluate.command, input ?? null]);
+          const earlier = await this.settleEarlierCommand(run, commandId, state, commandDigest);
+          attempt = state.attempts.length + 1;
           let rawOutcome: unknown;
           try {
-            rawOutcome = await this.evaluateRunner(
+            rawOutcome = earlier ?? await this.evaluateRunner(
               { command: evaluate.command, input, timeoutMs: evaluate.timeout_ms },
               { workspaceRoot: run.workspaceRoot! },
+              {
+                files: commandFiles(this.store.root, run.id, commandId),
+                started: async (started) => {
+                  (run.commands ??= {})[commandId] = {
+                    attempt, epoch: state.epoch ?? 0, digest: commandDigest, ...started,
+                    startedAt: now(), timeoutMs: evaluate.timeout_ms,
+                  };
+                  await this.persist(run);
+                },
+              },
             );
           } catch (error) {
+            this.forgetCommand(run, commandId);
             await evalFail(`evaluate: runner threw: ${message(error)}`);
             changed = true;
             break;
           }
+          this.forgetCommand(run, commandId);
           const envelope = evaluateRunResultSchema.safeParse(rawOutcome);
           if (!envelope.success) {
             await evalFail(`evaluate: runner returned a malformed result envelope: ${envelope.error.message}`);
@@ -2024,6 +2048,44 @@ export class StratumEngine {
         changed = true;
       }
     }
+  }
+
+  /** A command an earlier Stratum started for this step and never settled. Returns its result when it
+   *  left one or is still at work; stores it as interrupted when it is gone without one. Throws,
+   *  starting nothing, when it cannot be told: two copies of one command must never run side by side. */
+  private async settleEarlierCommand(run: PersistedRun, id: string, state: StepState, commandDigest: string): Promise<EvaluateRunResult | undefined> {
+    const record = run.commands?.[id];
+    if (record === undefined) return undefined;
+    const unclear = () => new Error(`step ${id}: the command that was running when Stratum stopped may still be at work (process ${record.pid}). `
+      + "Nothing was started, so that it does not run twice at the same time. Make sure that process has ended, then resume the run, or cancel the run.");
+    // Sent back or restored since: that result answers an earlier question, so it is not waited for.
+    if (record.epoch !== (state.epoch ?? 0) || record.digest !== commandDigest || record.attempt !== state.attempts.length + 1) {
+      if (!await endEarlierCommand(record, this.identity)) throw unclear();
+      this.event(run, "command_interrupted", id, { attempt: record.attempt, reason: "the step was set back while its command was at work; the command was ended" });
+      this.forgetCommand(run, id);
+      await this.persist(run);
+      return undefined;
+    }
+    const result = await earlierCommandResult(record, commandFiles(this.store.root, run.id, id), this.identity);
+    if (result === "unknown") throw unclear();
+    if (result !== "interrupted") return result;
+    const reason = "interrupted: Stratum stopped while the command was at work, and the command ended without a result";
+    state.attempts.push({ attempt: record.attempt, at: now(), failure: { attempt: record.attempt, reason } });
+    this.event(run, "command_interrupted", id, { attempt: record.attempt, reason });
+    this.forgetCommand(run, id);
+    await this.persist(run);
+    return undefined;
+  }
+
+  /** Drops the record with the outcome that replaces it: both reach the disk in the same save, and only
+   *  after that save are the command's files removed (`persist`). */
+  private forgetCommand(run: PersistedRun, id: string): void {
+    if (run.commands !== undefined) {
+      delete run.commands[id];
+      if (Object.keys(run.commands).length === 0) delete run.commands;
+    }
+    const settled = this.settledCommands.get(run.id) ?? [];
+    this.settledCommands.set(run.id, [...settled, commandFiles(this.store.root, run.id, id)]);
   }
 
   private scheduleFanout(run: PersistedRun, stepId: string): void {
@@ -3706,6 +3768,12 @@ export class StratumEngine {
    *  outside. Do not "fix" the omission; it reintroduces the wedge this feature exists to
    *  break. Assumes the run lock is held: every caller is inside a locked section. */
   private async terminalCancel(run: PersistedRun, reason?: string): Promise<EngineResponse> {
+    // A command an earlier Stratum left at work: nobody will take its result. One whose state cannot be
+    // told is not signalled; its record stays on the run.
+    for (const [id, record] of Object.entries(run.commands ?? {})) {
+      if (await endEarlierCommand(record, this.identity)) this.forgetCommand(run, id);
+      else console.warn(`run ${run.id}: the command of step ${id} may still be at work (process ${record.pid})`);
+    }
     run.cancelRequested = true;
     const burned = burnIssuances(run);
     run.status = "cancelled";
@@ -3839,8 +3907,13 @@ export class StratumEngine {
         { code: "PERSIST_ON_CANCELLED_RUN" });
     }
     const previous = this.persistLocks.get(run.id) ?? Promise.resolve();
+    const settledCommands = this.settledCommands.get(run.id);
+    this.settledCommands.delete(run.id);
     const result = previous
       .then(() => this.store.save(run))
+      .then(() => settledCommands && removeCommandFiles(settledCommands).catch((error) => {
+        console.warn(`run ${run.id}: command output files were not removed: ${message(error)}`);
+      }))
       .then(() => {
         if (this.learnEgress.enabled() && run.receipts?.some((receipt) => receipt.egress === "pending") === true) {
           this.triggerLearnEgress(run.id);

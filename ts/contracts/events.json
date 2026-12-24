@@ -120,6 +120,7 @@
         }
       }
     },
+    "command_interrupted": { "stepId": "string", "detail": { "attempt": "number", "reason": "string" } },
     "sandbox_policy": {
       "stepId": "string",
       "detail": {

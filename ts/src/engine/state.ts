@@ -209,12 +209,27 @@ export interface StepState {
   lessonsSuppressed?: LessonSuppression[];
 }
 
+/** A command step at work. Kept on the run, outside the steps and the checkpoints: it names a real
+ *  process, and no revise or revert may make the engine forget one it started. */
+export interface CommandRecord {
+  /** The engine's attempt number and the step's epoch this start belongs to. */
+  attempt: number;
+  epoch: number;
+  /** SHA-256 of the command and its input: a result is taken only for the same question. */
+  digest: string;
+  pid: number;
+  /** Start moment of `pid`; absent when the system would not tell. */
+  processStart?: string;
+  startedAt: string;
+  timeoutMs: number;
+}
+
 export interface AuditEvent {
   at: string;
   type: "planned" | "ready" | "result" | "judged" | "routed" | "skipped" | "resumed" | "completed" | "failed" | "budget_exhausted"
     | "gate_waiting" | "gate_resolved" | "fanout_item_ready" | "fanout_item_dispatched" | "fanout_attempt_result"
     | "fanout_item_skipped" | "fanout_ledger_debit" | "fanout_merge"
-    | "usage_debit" | "step_reset" | "checkpoint_reverted" | "carry_updated" | "flow_cancelled" | "sandbox_policy";
+    | "usage_debit" | "step_reset" | "checkpoint_reverted" | "carry_updated" | "flow_cancelled" | "sandbox_policy" | "command_interrupted";
   stepId?: string;
   detail?: unknown;
 }
@@ -251,6 +266,8 @@ export interface PersistedRun {
   rounds?: number;
   steps: Record<string, StepState>;
   events: AuditEvent[];
+  /** Commands started and not yet settled, by scoped step id; absent when there are none, as in older runs. */
+  commands?: Record<string, CommandRecord>;
   /** Append-only model-call accounting spine. Deliberately excluded from checkpoints. */
   receipts?: ReceiptRecord[];
   /** Policy-bundle identity and ensure correlation remain additive for old-run compatibility. */

@@ -30,6 +30,7 @@ export const CHECKPOINT_EXCLUDED = {
   policy_rules_version: "immutable scoped policy-rule format version",
   bgDriven: "ownership metadata set by background-run setup, not flow advancement",
   receipts: "append-only cost receipt spine that must never roll back",
+  commands: "live process identities that must never roll back",
   checkpoints: "checkpoint maps are not nested inside snapshots",
 } as const satisfies Record<Exclude<keyof PersistedRun, CheckpointField>, string>;
 
