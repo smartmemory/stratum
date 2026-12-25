@@ -114,6 +114,24 @@ describe("a project folder that is gone", () => {
   });
 });
 
+it("stored without a project folder, a step's local judge is refused with the way on, and never starts elsewhere", async () => {
+  let asked = 0;
+  const subject = new StratumEngine({
+    stateRoot: state, evaluator: createEvaluator(), judgeNeedsProject: true,
+    judge: async () => { asked += 1; return { holds: true, reason: "ok" }; },
+  });
+  const step = { id: "work", do: "write it", out: "Out", attempts: 1, ensure: [{ judged: { statement: "it is written", stakes: "cheap" } }] };
+  const spec = { version: 1, contracts, flows: { entry: "main", main: { input: {}, output: { from: "${work.output}", contract: "Out" }, steps: [step] } } };
+  const planned = await subject.plan(spec, {}, { workspaceRoot: project });
+  if (planned.status !== "ready") throw new Error("expected work ready");
+  const run = await stored(planned.runId);
+  delete run.workspaceRoot;
+  await writeFile(join(state, `${planned.runId}.json`), JSON.stringify(run));
+  const result = await subject.stepDone(planned.runId, "work", { output: { value: "x" } }, planned.ready[0]!.dispatchToken!);
+  expect(result).toMatchObject({ status: "failed", failure: { reason: expect.stringContaining("Plan it again with the project folder") } });
+  expect(asked).toBe(0);
+});
+
 it("runs a command in the project folder when the state folder is given as a relative path", async () => {
   const subject = new StratumEngine({
     stateRoot: relative(process.cwd(), state), evaluator: createEvaluator(), evaluateRunner: createEvaluateRunner(),

@@ -336,6 +336,8 @@ export interface StratumEngineOptions {
   evaluator: Evaluator;
   /** Runner for `judged:` ensure predicates. Absent = judged predicates fail closed. */
   judge?: JudgeRunner;
+  /** The judge is a program on this computer: it starts in the run's project folder, and not at all without one. */
+  judgeNeedsProject?: boolean;
   /** Runner for `evaluate:` steps. Absent = evaluate steps fail closed. */
   evaluateRunner?: EvaluateRunner;
   /** Engine-owned P4 dispatch seam. Defaults to the P3 connector runner. */
@@ -395,9 +397,9 @@ async function projectProblem(root: string | undefined): Promise<string | undefi
   return `project folder ${root} is not there`;
 }
 
-/** Steps the engine itself runs in the project folder: commands, the agents of a fan-out and, in a background run,
- *  every agent. Without a folder they would run wherever the server stands. `open` narrows the entry flow's steps. */
-function projectBoundSteps(spec: Specification, background: boolean, open: (step: Step) => boolean = () => true): ValidationError[] {
+/** Steps the engine itself runs in the project folder: commands, the agents of a fan-out, in a background run every
+ *  agent, and the judge of a result when that is a local program. Without a folder they would run wherever the server stands. `open` narrows the entry flow's steps. */
+function projectBoundSteps(spec: Specification, background: boolean, localJudge: boolean, open: (step: Step) => boolean = () => true): ValidationError[] {
   const found: ValidationError[] = [];
   const visit = (name: string, seen: readonly string[], keep: (step: Step) => boolean): void => {
     const flow = spec.flows[name];
@@ -407,6 +409,7 @@ function projectBoundSteps(spec: Specification, background: boolean, open: (step
       const what = step.evaluate !== undefined ? "runs a command"
         : step.fanout !== undefined && step.fanout.dispatch !== "consumer" ? "starts agents"
         : background && step.do !== undefined ? "starts an agent"
+        : localJudge && [step, ...(step.fanout?.steps ?? [])].some((part) => part.ensure?.some((predicate) => "judged" in predicate)) ? "has its result judged"
         : undefined;
       if (what !== undefined) {
         found.push({
@@ -439,6 +442,7 @@ export class StratumEngine {
   private readonly store: StateStore;
   private readonly evaluator: Evaluator;
   private readonly judge?: JudgeRunner;
+  private readonly judgeNeedsProject: boolean;
   private readonly evaluateRunner?: EvaluateRunner;
   private readonly connector: EngineConnector;
   private readonly learnEgress: LearnEgressDriver;
@@ -487,6 +491,7 @@ export class StratumEngine {
       .catch(() => undefined);
     this.evaluator = options.evaluator;
     if (options.judge) this.judge = options.judge;
+    this.judgeNeedsProject = options.judgeNeedsProject ?? false;
     if (options.evaluateRunner) this.evaluateRunner = options.evaluateRunner;
     this.connector = options.connector ?? defaultConnector;
     this.learnEgress = options.learnEgress ?? new LearnEgress({
@@ -684,7 +689,7 @@ export class StratumEngine {
     const flow = effectiveSpec.flows[flowName];
     if (!flow) throw new Error("entry flow missing after validation");
     if (options.workspaceRoot === undefined) {
-      const homeless = projectBoundSteps(effectiveSpec, background);
+      const homeless = projectBoundSteps(effectiveSpec, background, this.judgeNeedsProject);
       if (homeless.length > 0) throw new SpecValidationError(homeless);
     }
     const steps: Record<string, StepState> = Object.create(null);
@@ -1634,7 +1639,7 @@ export class StratumEngine {
     // An old run without a project is not held here: its gate could never be approved. The step itself refuses.
     if (run.workspaceRoot === undefined) return;
     const open = (step: Step): boolean => decision === "revise" || !terminal(run.steps[step.id]?.status ?? "pending");
-    if (projectBoundSteps(spec, run.bgDriven === true, open).length === 0) return;
+    if (projectBoundSteps(spec, run.bgDriven === true, this.judgeNeedsProject, open).length === 0) return;
     const problem = await projectProblem(run.workspaceRoot);
     if (problem !== undefined) throw new Error(problem);
   }
@@ -2901,8 +2906,11 @@ export class StratumEngine {
         // (non-boolean holds, invalid usage) must fail the attempt, never pass it.
         let outcome: JudgedOutcome | undefined;
         let failureReason: string | undefined;
+        const homeless = this.judgeNeedsProject ? await projectProblem(run.workspaceRoot) : undefined;
         if (!this.judge) {
           failureReason = "judged predicate requires a configured judge runner";
+        } else if (homeless !== undefined) {
+          failureReason = `the judge was not started: ${homeless}`;
         } else {
           try {
             const raw = (await this.judge(predicate.judged, { result: output, input: scope.input }, run.workspaceRoot === undefined ? {} : { workspaceRoot: run.workspaceRoot })) as

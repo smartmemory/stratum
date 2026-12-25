@@ -106,6 +106,7 @@ function defaultEngine(stateRoot?: string, caller?: () => Caller | undefined): S
     ...(resolvedRoot ? { stateRoot: resolvedRoot } : {}),
     evaluator: createEvaluator(),
     judge,
+    judgeNeedsProject: backend === "codex",
     evaluateRunner: createEvaluateRunner(),
     caller: caller ?? (() => mcpCaller(undefined)),
   });

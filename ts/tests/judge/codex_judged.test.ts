@@ -1,10 +1,12 @@
 import { catalog, testModels } from "../helpers/models.js";
 import { describe, expect, it } from "vitest";
 import type { runAgent } from "../../src/connectors/runner.js";
-import { evaluateJudgedViaCodex } from "../../src/judge/codex_judged.js";
+import { evaluateJudgedViaCodex as judgeViaCodex } from "../../src/judge/codex_judged.js";
 import { judgeBackend } from "../../src/mcp/server.js";
 
 type RunArgs = Parameters<typeof runAgent>[0];
+
+const evaluateJudgedViaCodex: typeof judgeViaCodex = (predicate, context, options) => judgeViaCodex(predicate, context, { cwd: "/project", ...options });
 
 function fakeRun(text: string, usage: { tokens?: number; usd?: number } = { tokens: 100 }) {
   const calls: RunArgs[] = [];
@@ -101,6 +103,14 @@ describe("evaluateJudgedViaCodex", () => {
     const result = await evaluateJudgedViaCodex({ statement: "s", stakes: "__proto__" as never }, {}, { run });
     expect(result).toMatchObject({ holds: false, model: "none", usage: { tokens: 0, usd: 0 } });
     expect(result.reason).toMatch(/^judge_error: unknown stakes/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("fails closed without dispatching when nobody said which project folder it belongs to", async () => {
+    const { run, calls } = fakeRun('{"holds":true,"reason":"r"}');
+    expect(await judgeViaCodex({ statement: "s" }, {}, { run })).toMatchObject({
+      holds: false, reason: expect.stringContaining("no project folder"), usage: { tokens: 0, usd: 0 },
+    });
     expect(calls).toHaveLength(0);
   });
 

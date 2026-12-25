@@ -12,7 +12,7 @@ import {
 import { knownUsdFromTokens } from "./pricing.js";
 
 export interface CodexJudgeOptions {
-  /** Working directory for the read-only judge dispatch. */
+  /** The project folder the read-only judge starts in. Without one it is not started: this server may stand in another project. */
   cwd?: string;
   /** Dispatch seam for tests; production uses the real P3 runner. */
   run?: typeof runAgent;
@@ -45,6 +45,7 @@ export async function evaluateJudgedViaCodex(
   let usage: JudgedResult["usage"] = { tokens: 0, usd: 0 };
   try {
     if (predicate.statement.trim().length === 0) throw new Error("statement must not be empty");
+    if (options.cwd === undefined) throw new Error("the judge was not started: there is no project folder to start it in");
     // The Codex SDK has no per-dispatch system channel (the Python judge kernel
     // shares this single-prompt boundary), so the policy/data separation is
     // structural: rules first, the untrusted JSON fenced as data, rules
@@ -68,7 +69,7 @@ export async function evaluateJudgedViaCodex(
     const executed = await run({
       agent: "codex",
       prompt,
-      cwd: options.cwd ?? process.cwd(),
+      cwd: options.cwd,
       model,
       sandboxMode: "read-only",
     }).catch((error: unknown) => {
