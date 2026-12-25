@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StratumEngine, SpecValidationError, type EngineConnector } from "../../src/engine/engine.js";
 import { createEvaluateRunner } from "../../src/engine/evaluate.js";
@@ -112,6 +112,16 @@ describe("a project folder that is gone", () => {
     const result = await engine().stepDone(planned.runId, "work", { output: { value: "x" } }, planned.ready[0]!.dispatchToken!);
     expect(result).toMatchObject({ status: "failed", failure: { reason: `evaluate: the command was not started: project folder ${project} is not there` } });
   });
+});
+
+it("runs a command in the project folder when the state folder is given as a relative path", async () => {
+  const subject = new StratumEngine({
+    stateRoot: relative(process.cwd(), state), evaluator: createEvaluator(), evaluateRunner: createEvaluateRunner(),
+  });
+  // Deeper than this folder: from there the same relative path leads elsewhere, it does not stop at the disk's root.
+  const deep = join(project, ...process.cwd().split("/").map(() => "sub"));
+  await mkdir(deep, { recursive: true });
+  await expect(subject.plan(flow([check()]), {}, { workspaceRoot: deep })).resolves.toMatchObject({ status: "completed", output: { reason: deep } });
 });
 
 it("tells the judge which project the run belongs to", async () => {
