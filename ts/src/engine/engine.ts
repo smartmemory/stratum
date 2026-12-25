@@ -30,7 +30,7 @@ import { emitPolicyEvent as postPolicyEvent } from "../policy/smartmemory_client
 import type { EnforcementEvent, PolicyBundle, RuleVerdict } from "../policy/types.js";
 import { BUDGET_KEYS, BudgetLedger, type Budget, validConnectorTelemetry, validUsage } from "./ledger.js";
 import { commitCheckpoint, revertCheckpoint } from "./checkpoint.js";
-import { commandFiles, earlierCommandResult, endEarlierCommand, removeCommandFiles } from "./evaluate.js";
+import { commandAtWork, commandFiles, commandLeftBehind, earlierCommandResult, endEarlierCommand, removeCommandFiles } from "./evaluate.js";
 import { acquireRunLock, cancelLockWaitMs, readDriverLeaseSync, releaseDriverLeaseSync, writeDriverLeaseSync, type RunLockOptions } from "./run_lock.js";
 import { cleanRunnerRecord } from "../connectors/runner-facts.js";
 import { buildReceipt, findReceipt, ReceiptValidationError, spineSpent, type ReceiptInput } from "./receipts.js";
@@ -329,6 +329,9 @@ export interface AuditTrail {
   /** INLINE-TS-1 §A5 / DELIVER-1 D6: what the owner must act on for this run's workspace;
    *  each key absent when its switch is off or it is empty, the field absent when both are. */
   learn_inline?: { unreviewed?: UnreviewedLesson[]; reviews?: LessonReview[] };
+  /** Commands of this run that may still be at work, whatever its status says; absent when there are none. A run with
+   *  this list has not ended by itself: a cancel ends them. */
+  commands?: CommandLeft[];
 }
 
 export interface StratumEngineOptions {
@@ -1206,8 +1209,11 @@ export class StratumEngine {
     if (!validation.ok) throw new SpecValidationError(validation.errors);
     const input = this.entryInput(validation, request.input);
     const run = request.runId === undefined ? "missing" as const : await this.storedRun(request.runId);
-    const busy = typeof run !== "string" && run.status === "running"
-      && (await this.leaseHeld(run.id) || await flowAgentAlive(run.id, options));
+    // An open run may go on beside what a finished step left behind; a run that is over may not be replaced beside it.
+    // A cancelled one is asked again by the cancel that comes before its replacement.
+    const busy = typeof run !== "string" && (run.status === "running"
+      ? await this.leaseHeld(run.id) || await flowAgentAlive(run.id, options)
+      : run.status !== "cancelled" && (await this.commandsAtWork(run)).length > 0);
     return computeRetryPreview({
       spec: validation.value, input, run, busy, digest,
       ...(request.runId !== undefined ? { runId: request.runId } : {}),
@@ -1245,7 +1251,8 @@ export class StratumEngine {
     // on the live object must stay invisible until its save lands.
     const run = await this.store.load(runId);
     const learnInline = await this.unreviewedFor(run);
-    return { runId, status: run.status, events: structuredClone(run.events), steps: structuredClone(run.steps), flowSpent: structuredClone(run.flowSpent), ...(run.output !== undefined ? { output: structuredClone(run.output) } : {}), ...(run.carry !== undefined ? { carry: structuredClone(run.carry) } : {}), ...(learnInline !== undefined ? { learn_inline: learnInline } : {}) };
+    const commands = await this.commandsAtWork(run);
+    return { runId, status: run.status, events: structuredClone(run.events), steps: structuredClone(run.steps), flowSpent: structuredClone(run.flowSpent), ...(run.output !== undefined ? { output: structuredClone(run.output) } : {}), ...(run.carry !== undefined ? { carry: structuredClone(run.carry) } : {}), ...(learnInline !== undefined ? { learn_inline: learnInline } : {}), ...(commands.length > 0 ? { commands } : {}) };
   }
 
   /** INLINE-TS-1 §A5 + DELIVER-1 D6. Both switches OFF: the config read only. Never throws:
@@ -1390,10 +1397,11 @@ export class StratumEngine {
       // completed this run.
       const persisted = await this.store.load(runId);
       if (persisted.status !== "running") {
-        // Commands an earlier cancel could not see ending are asked for again.
+        // A run that is over can still have commands at work: what an earlier cancel could not see ending, or what a
+        // finished step left behind. Each cancel asks for them again; nothing else of the run is touched.
         const known = Object.keys(persisted.commands ?? {}).length;
-        const left = persisted.status === "cancelled" ? await this.endCommands(persisted) : [];
-        if (persisted.status === "cancelled" && left.length < known) await this.persistTerminalCancel(persisted);
+        const left = await this.endCommands(persisted);
+        if (left.length < known) await this.persistTerminalCancel(persisted);
         return {
           runId,
           status: persisted.status,
@@ -2084,12 +2092,12 @@ export class StratumEngine {
               },
             );
           } catch (error) {
-            this.forgetCommand(run, commandId);
+            await this.settleCommand(run, commandId, earlier === undefined);
             await evalFail(`evaluate: runner threw: ${message(error)}`);
             changed = true;
             break;
           }
-          this.forgetCommand(run, commandId);
+          await this.settleCommand(run, commandId, earlier === undefined);
           const envelope = evaluateRunResultSchema.safeParse(rawOutcome);
           if (!envelope.success) {
             await evalFail(`evaluate: runner returned a malformed result envelope: ${envelope.error.message}`);
@@ -2175,8 +2183,15 @@ export class StratumEngine {
   private async settleEarlierCommand(run: PersistedRun, id: string, state: StepState, commandDigest: string): Promise<EvaluateRunResult | undefined> {
     const record = run.commands?.[id];
     if (record === undefined) return undefined;
-    const unclear = () => new Error(`step ${id}: the command that was running when Stratum stopped may still be at work (process ${record.pid}). `
+    const unclear = () => new Error(`step ${id}: ${record.settled ? "what the command of its earlier start left running" : "the command that was running when Stratum stopped"} may still be at work (process ${record.pid}). `
       + "Nothing was started, so that it does not run twice at the same time. Make sure that process has ended, then resume the run, or cancel the run.");
+    // It gave its result already; the step starts anew, so what it left running goes first.
+    if (record.settled === true) {
+      if (!await endEarlierCommand(record, this.identity)) throw unclear();
+      this.forgetCommand(run, id);
+      await this.persist(run);
+      return undefined;
+    }
     // Sent back or restored since: that result answers an earlier question, so it is not waited for.
     if (record.epoch !== (state.epoch ?? 0) || record.digest !== commandDigest || record.attempt !== state.attempts.length + 1) {
       if (!await endEarlierCommand(record, this.identity)) throw unclear();
@@ -2194,6 +2209,24 @@ export class StratumEngine {
     this.forgetCommand(run, id);
     await this.persist(run);
     return undefined;
+  }
+
+  /** The step has its outcome, and that outcome stands. The record goes only when the whole group is gone: whoever stops
+   *  or replaces the run, or starts the step again, has to know of what still runs. */
+  private async settleCommand(run: PersistedRun, id: string, own: boolean): Promise<void> {
+    const record = run.commands?.[id];
+    const left = record && await commandLeftBehind(record, own, this.identity);
+    this.forgetCommand(run, id);
+    if (left === undefined) return;
+    (run.commands ??= {})[id] = left;
+    console.warn(`run ${run.id}: the command of step ${id} is done but left something running (process group ${left.pid})`);
+  }
+
+  /** Read-only: the commands of a run, settled or not, that may still be at work. */
+  private async commandsAtWork(run: PersistedRun): Promise<CommandLeft[]> {
+    const asked = await Promise.all(Object.entries(run.commands ?? {}).map(async ([stepId, record]) =>
+      await commandAtWork(record, this.identity) ? [{ stepId, pid: record.pid }] : []));
+    return asked.flat();
   }
 
   /** Drops the record with the outcome that replaces it: both reach the disk in the same save, and only
@@ -3880,6 +3913,7 @@ export class StratumEngine {
   }
 
   private async terminalBudget(run: PersistedRun, failure: FailureContext): Promise<EngineResponse> {
+    await this.endCommands(run);
     run.status = "budget_exhausted";
     run.failure = failure;
     this.event(run, "budget_exhausted", undefined, failure);
@@ -3912,7 +3946,7 @@ export class StratumEngine {
     return left;
   }
 
-  /** Ends the commands an earlier Stratum left at work: nobody will take their result. Returns those whose end could
+  /** Ends the commands of a run that is over: nobody will take their result. Returns those whose end could
    *  not be seen; their record stays on the run, so that the next cancel asks again. */
   private async endCommands(run: PersistedRun): Promise<CommandLeft[]> {
     const left = await Promise.all(Object.entries(run.commands ?? {}).map(async ([stepId, record]) => {
@@ -3924,6 +3958,8 @@ export class StratumEngine {
   }
 
   private async terminalFailure(run: PersistedRun, failure: FailureContext): Promise<EngineResponse> {
+    // A failed run never goes on, so nobody needs what its commands left running. What cannot be ended stays on record.
+    await this.endCommands(run);
     run.status = "failed";
     run.failure = failure;
     this.event(run, "failed", undefined, failure);

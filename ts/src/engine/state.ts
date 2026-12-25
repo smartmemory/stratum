@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setPin, type LessonPin, type LessonSuppression } from "../learn/deliver.js";
 import type { PolicyRuleMap, RuleVerdict } from "../policy/types.js";
+import type { GroupMember } from "../connectors/process_group.js";
 import type { RunnerRecord } from "../connectors/runner-facts.js";
 import type { Budget } from "./ledger.js";
 
@@ -225,6 +226,10 @@ export interface CommandRecord {
   processStart?: string;
   startedAt: string;
   timeoutMs: number;
+  /** The step has its outcome, but something the command started still lives in its process group. */
+  settled?: true;
+  /** Who was in the group when the step got its outcome: the proof that it is ours once its first process is gone. */
+  members?: GroupMember[];
 }
 
 /** Who asked the engine for something, as far as they said so. A part nobody named is absent, never guessed. */

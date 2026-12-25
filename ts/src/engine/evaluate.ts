@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { processIdentity, procStartTime } from "../connectors/proc_identity.js";
-import { groupState, killGroup, recordedGroupState } from "../connectors/process_group.js";
+import { groupMembers, groupState, killGroup, recordedGroupState } from "../connectors/process_group.js";
 import type { EvaluateRunner, EvaluateRunResult } from "./engine.js";
 import type { CommandRecord } from "./state.js";
 
@@ -93,8 +93,8 @@ async function runCommand(
 const END_WAIT_MS = 3_000;
 
 /** Whether the whole group is seen to be gone within the wait. */
-async function groupEnds(pid: number): Promise<boolean> {
-  for (const end = Date.now() + END_WAIT_MS; groupState(pid) !== "gone"; await new Promise((resolve) => setTimeout(resolve, 20))) {
+async function groupEnds(pid: number, waitMs = END_WAIT_MS): Promise<boolean> {
+  for (const end = Date.now() + waitMs; groupState(pid) !== "gone"; await new Promise((resolve) => setTimeout(resolve, 20))) {
     if (Date.now() >= end) return false;
   }
   return true;
@@ -160,10 +160,30 @@ export async function earlierCommandResult(
   }
 }
 
+/** Whether anything of this command may still be at work. */
+export async function commandAtWork(record: CommandRecord, identity: Identity = processIdentity): Promise<boolean> {
+  return await recordedGroupState(record.pid, record.processStart, identity, record.members) !== "gone";
+}
+
+/** The last shell of a command that just wrote its result needs a moment to go. */
+const SETTLE_WAIT_MS = 250;
+
+/**
+ * What stays on record once the step has its outcome: nothing when the whole group is gone, else the command with its
+ * living members. `own`: this process started it, so the group is ours although its first process has ended.
+ */
+export async function commandLeftBehind(record: CommandRecord, own: boolean, identity: Identity = processIdentity): Promise<CommandRecord | undefined> {
+  const state = await recordedGroupState(record.pid, record.processStart, identity, record.members);
+  if (state === "gone") return undefined;
+  const members = own || state === "alive" ? await groupMembers(record.pid) : [];
+  if (await groupEnds(record.pid, SETTLE_WAIT_MS)) return undefined;
+  return { ...record, settled: true, ...(members.length > 0 ? { members } : {}) };
+}
+
 /** Ends a command nobody wants the result of any more. True only when everything it started is gone. Without proof that
  *  the group is ours it gets no signal, only a moment to end by itself. */
 export async function endEarlierCommand(record: CommandRecord, identity: Identity = processIdentity): Promise<boolean> {
-  const state = await recordedGroupState(record.pid, record.processStart, identity);
+  const state = await recordedGroupState(record.pid, record.processStart, identity, record.members);
   if (state === "gone") return true;
   return state === "alive" ? endGroup(record.pid) : groupEnds(record.pid);
 }

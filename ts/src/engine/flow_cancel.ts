@@ -97,6 +97,11 @@ function requireGraceMs(options: CancelFlowOptions): void {
   }
 }
 
+function commandsLeftMessage(runId: string, status: RunStatus, commands: readonly CommandLeft[]): string {
+  return `run ${runId} is ${status}, but ${commands.map(({ stepId, pid }) =>
+    `the command of step ${stepId} may still be at work (process group ${pid})`).join(" and ")}. Cancel again once it has ended`;
+}
+
 /** The phases of a foreground cancel, shared by the MCP tool and the CLI. Both surfaces call
  *  this and NOTHING else (R1-4) — a phase implemented at one call site is a phase the other
  *  surface silently lacks.
@@ -154,7 +159,13 @@ export async function cancelFlow(
     }, error instanceof Error ? error.message : undefined);
   }
   if (!settled.flowSettled) {
-    // completed / failed / budget_exhausted: nothing of ours is running (R2-4).
+    // completed / failed / budget_exhausted: no agent of ours is running (R2-4), but a finished step may have left
+    // something of its command at work. That run has not ended while it lives.
+    if (settled.commands !== undefined) {
+      throw cancelError("CANCELLATION_UNCONFIRMED", {
+        runId, status: settled.status, flowSettled: false, agents: emptyAgents(), commands: settled.commands,
+      }, commandsLeftMessage(runId, settled.status, settled.commands));
+    }
     return { ...settled, acknowledged: false, agents: emptyAgents() };
   }
   // R3-5: ONE absolute teardown deadline, computed here — after settlement, so the lock wait
@@ -211,8 +222,7 @@ export async function cancelFlow(
       runId, status: settled.status, flowSettled: settled.flowSettled, agents,
       ...(localTimedOut ? { reason: "local_teardown_timeout" as const } : {}),
       ...(settled.commands !== undefined ? { commands: settled.commands } : {}),
-    }, settled.commands && `run ${runId} is ${settled.status}, but ${settled.commands.map(({ stepId, pid }) =>
-      `the command of step ${stepId} may still be at work (process group ${pid})`).join(" and ")}. Cancel again once it has ended`);
+    }, settled.commands && commandsLeftMessage(runId, settled.status, settled.commands));
   }
   return { ...settled, acknowledged, agents };
 }
