@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+- Fixed: a command that answered, failed or ran out of time stays on record while anything it started still runs. A cancel ends that too, and is confirmed only then.
+- Fixed: a run that failed or went over its budget ends what its commands left running.
+- Fixed: a step is not started while an agent or command of an earlier try is still at work on it. Resume and the start of an agent refuse with `STEP_AT_WORK` and say what to do.
+- Fixed: an agent that could not be stopped is no longer written down as finished; the next cancel tries again.
+- Added: `stratum_audit` lists commands still at work (`commands`).
+
 - Fixed: a cancel is confirmed only when everything a command started has ended. Otherwise it names the step and process group that are left, and the next cancel asks again.
 - Fixed: a retry sees an agent as still at work while any process of its group lives.
 - Fixed: a relative STRATUM_STATE_ROOT also works for steps that run a command in the project folder.
