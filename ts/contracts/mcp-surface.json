@@ -51,6 +51,14 @@
         "runId": "string"
       }
     },
+    "step_at_work": {
+      "data": {
+        "code": "string",
+        "runId": "string",
+        "stepId?": "string",
+        "pid": "number"
+      }
+    },
     "agent_run_failed": {
       "data": {
         "code": "string",

@@ -15,7 +15,7 @@ import { extractReferences, type ExtractedReference, type PathSegment, type Refe
 import { type Flow, type Specification, type Step } from "../ir/schema.js";
 import { type ValidationError, validateSpec } from "../ir/validate.js";
 import { digest } from "./revision.js";
-import { flowAgentAlive } from "../connectors/foreground_registry.js";
+import { earlierAgentAtWork, flowAgentAlive } from "../connectors/foreground_registry.js";
 import { computeRetryPreview, type RetryPreview } from "./retry_preview.js";
 import { harvestStepId, lessonBlock, pinEventDetail, pinFor, setPin, type DeliveryPin } from "../learn/deliver.js";
 import { LearnInline } from "../learn/inline.js";
@@ -1156,20 +1156,29 @@ export class StratumEngine {
     });
   }
 
-  async resume(runId: string): Promise<RevisionedEngineResponse> {
+  async resume(runId: string, options: { registryRoot?: string } = {}): Promise<RevisionedEngineResponse> {
     // Sole-mutator enforcement, same as stepDone/commit/revert: a bg-driven run's
     // in-flight step is durably `ready`, so an external resume would hand that same
     // work to a second executor while the driver's dispatch is still running.
     // Python returns bg_owned here (server.py:1057); cancelled runs stay abandoned.
     this.assertExternalMutationAllowed(runId, "resume");
     return this.called(() => this.withRunLock(runId, async () => {
-      const response = await this.resumeLocked(runId);
+      const response = await this.resumeLocked(runId, options);
       const run = await this.loadRun(runId);
       return this.withRevisionDigest(response, run);
     }));
   }
 
-  private async resumeLocked(runId: string): Promise<EngineResponse> {
+  /** Refuses while an agent of an earlier try is still at work, on the run or on the one step: two agents of one step must
+   *  never work side by side. Its entry is open, so its step was never reported and would be handed out again. */
+  private async refuseBesideEarlierAgent(runId: string, options: { registryRoot?: string; step?: { stepId?: string; itemIndex?: number } }): Promise<void> {
+    const agent = await earlierAgentAtWork(runId, { ...options, identity: this.identity });
+    if (agent === undefined) return;
+    throw Object.assign(new Error("Nothing was started: an agent of an earlier try is still at work on this step. Wait a moment and try again, "
+      + "or stop the build. If neither helps, close the terminal window or program it runs in, or restart the computer."), { code: "STEP_AT_WORK", runId, ...agent });
+  }
+
+  private async resumeLocked(runId: string, options: { registryRoot?: string }): Promise<EngineResponse> {
     const run = await this.loadRun(runId);
     // D5. Without this a cancelled run re-emits `resumed`, re-arms every in-flight fanout
     // below, and lands in advance's {status:"running"} limbo. assertExternalMutationAllowed
@@ -1177,6 +1186,7 @@ export class StratumEngine {
     if (run.cancelRequested === true || run.status === "cancelled") {
       throw new Error(`run ${runId} is cancelled; resume is not permitted`);
     }
+    if (run.status === "running") await this.refuseBesideEarlierAgent(runId, options);
     // Resume is the TAKEOVER entry point: it re-arms in-flight fanouts, and arming one pins the
     // run. The pin used to meet the incumbent lease with no way to resolve it — `scheduleFanout`
     // is synchronous, so it cannot probe an owner — and the only thing that got past a leftover
@@ -1360,8 +1370,11 @@ export class StratumEngine {
    *  Deliberately NOT a boolean: `false` would conflate "healthy", "does not exist" and
    *  "could not read the record", and only the first is a reason to start an agent. An
    *  unreadable record fails CLOSED, because admitting an uncancellable agent is the failure
-   *  this check exists to prevent. */
-  async admitFlowAgent(runId: string): Promise<void> {
+   *  this check exists to prevent.
+   *
+   *  With `step` it also asks whether an earlier agent of that step still works. Every way that hands out a step (plan,
+   *  step done, gate, revert, resume) ends here before its agent starts. */
+  async admitFlowAgent(runId: string, options: { registryRoot?: string; step?: { stepId?: string; itemIndex?: number } } = {}): Promise<void> {
     let run: PersistedRun;
     try {
       run = await this.withRunLock(runId, () => this.loadRun(runId));
@@ -1373,6 +1386,12 @@ export class StratumEngine {
     }
     if (run.status !== "running" || run.cancelRequested === true) {
       throw Object.assign(new Error(`flow ${runId} is ${run.status === "running" ? "cancelled" : run.status}`), { code: "FLOW_NOT_RUNNING" });
+    }
+    if (options.step === undefined) return;
+    try { await this.refuseBesideEarlierAgent(runId, options); }
+    catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "STEP_AT_WORK") throw error;
+      throw Object.assign(new Error(`flow ${runId} admission check failed: ${message(error)}`), { code: "FLOW_ADMISSION_FAILED" });
     }
   }
 
@@ -2183,8 +2202,8 @@ export class StratumEngine {
   private async settleEarlierCommand(run: PersistedRun, id: string, state: StepState, commandDigest: string): Promise<EvaluateRunResult | undefined> {
     const record = run.commands?.[id];
     if (record === undefined) return undefined;
-    const unclear = () => new Error(`step ${id}: ${record.settled ? "what the command of its earlier start left running" : "the command that was running when Stratum stopped"} may still be at work (process ${record.pid}). `
-      + "Nothing was started, so that it does not run twice at the same time. Make sure that process has ended, then resume the run, or cancel the run.");
+    const unclear = () => Object.assign(new Error(`step ${id}: ${record.settled ? "what the command of its earlier start left running" : "the command that was running when Stratum stopped"} may still be at work (process ${record.pid}). `
+      + "Nothing was started, so that it does not run twice at the same time. Make sure that process has ended, then resume the run, or cancel the run."), { code: "STEP_AT_WORK", runId: run.id, stepId: id, pid: record.pid });
     // It gave its result already; the step starts anew, so what it left running goes first.
     if (record.settled === true) {
       if (!await endEarlierCommand(record, this.identity)) throw unclear();

@@ -9,7 +9,7 @@ import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } fr
 import { readFileSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import { cancelBackgroundRun, pollBackgroundRun, runAgent } from "../connectors/index.js";
-import { createForegroundRun, killAndReapGroup, recordForegroundGroup, settleForegroundRun } from "../connectors/foreground_registry.js";
+import { createForegroundRun, killAndReapGroup, leaveForegroundRun, recordForegroundGroup, settleForegroundRun } from "../connectors/foreground_registry.js";
 import { procStartTime } from "../connectors/proc_identity.js";
 import { AGENT_TYPES, describeAgentTypes } from "../connectors/base.js";
 import type { AgentType, CodexSandboxMode, ConnectorEventHandler } from "../connectors/base.js";
@@ -133,10 +133,22 @@ async function registryError(envelope: string, errorCode: ErrorCode, message: st
  *  may be terminal, cancelled, missing or unreadable, and fabricating a value here would be
  *  exactly the hardcoded status R1-5 forbids. */
 async function admissionError(error: unknown, runId: string): Promise<McpError> {
+  if (isStepAtWork(error)) return stepAtWorkError(error);
   const code = (error as { code?: unknown } | undefined)?.code;
   const envelope = code === "FLOW_ADMISSION_FAILED" ? "flow_admission_failed" : "flow_not_running";
   const detail = error instanceof Error ? error.message : String(error);
   return registryError(envelope, ErrorCode.InvalidRequest, detail, { code: envelope, runId });
+}
+
+type StepAtWork = Error & { code: "STEP_AT_WORK"; runId: string; stepId?: string; pid: number };
+
+function isStepAtWork(error: unknown): error is StepAtWork {
+  return error instanceof Error && "code" in error && error.code === "STEP_AT_WORK";
+}
+
+/** The engine's one refusal to start a step beside its earlier agent or command, whichever tool handed it out. */
+function stepAtWorkError({ message, code, runId, stepId, pid }: StepAtWork): Promise<McpError> {
+  return registryError("step_at_work", ErrorCode.InvalidRequest, message, { code, runId, ...(stepId !== undefined ? { stepId } : {}), pid });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -268,7 +280,7 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
             // R1-3 check 1: the flow may have been cancelled while this request was in
             // flight. Refuse BEFORE spawning anything.
             try {
-              await engine.admitFlowAgent(flow.runId);
+              await engine.admitFlowAgent(flow.runId, { ...registryOptions, step: { ...(flow.stepId !== undefined ? { stepId: flow.stepId } : {}), ...(flow.itemIndex !== undefined ? { itemIndex: flow.itemIndex } : {}) } });
             } catch (error) {
               await settleForegroundRun(registryId, registryOptions).catch(() => undefined);
               throw await admissionError(error, flow.runId);
@@ -320,7 +332,7 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
         case "stratum_usage_report": response = await engine.usageReport(string(request, "runId"), record(request, "receipt")); break;
         case "stratum_commit": response = { ...await engine.commit(string(request, "flow_id"), string(request, "label")) }; break;
         case "stratum_revert": response = await engine.revert(string(request, "flow_id"), string(request, "label")); break;
-        case "stratum_resume": response = await engine.resume(string(request, "runId")); break;
+        case "stratum_resume": response = await engine.resume(string(request, "runId"), registryOptions); break;
         case "stratum_retry_preview": response = {
           ...await engine.retryPreview({
             ...(typeof request.runId === "string" ? { runId: request.runId } : {}),
@@ -413,7 +425,7 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
                   registryFailure ??= error;
                   controller?.abort(error instanceof Error ? error : new Error(String(error)));
                   await killAndReapGroup(pid, registryOptions).catch(() => undefined);
-                  await settleForegroundRun(registryId!, registryOptions).catch(() => undefined);
+                  await leaveForegroundRun(registryId!, registryOptions).catch(() => undefined);
                   throw error;
                 });
                 // Mark the rejection observed without consuming it: the awaits below still see
@@ -538,6 +550,7 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
             ? "consumer_dispatch_bg_unsupported" : error instanceof InputValidationError ? "input_validation_failed" : "spec_validation_failed";
           throw await registryError(code, ErrorCode.InvalidParams, error.message, { code, errors: error.errors });
         }
+        if (isStepAtWork(error)) throw await stepAtWorkError(error);
         if ((tool === "stratum_commit" || tool === "stratum_revert") && error instanceof CheckpointOperationError) {
           const response = checkpointErrorEnvelope(error);
           await assertToolResponse(tool, response);
@@ -592,7 +605,8 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
           await registryWrites.catch(() => undefined);
           // The one place a swallow is right: the run is over, and a failure to stamp costs
           // only a stale entry, which the sweep reports as unreachable once the pid is gone.
-          await settleForegroundRun(registryId, registryOptions).catch(() => undefined);
+          // An agent that could not be stopped keeps its entry open as long as it lives.
+          await (teardownFailure ?? registryFailure ? leaveForegroundRun : settleForegroundRun)(registryId, registryOptions).catch(() => undefined);
         }
         if (cancellationId !== undefined && controller) {
           completed.set(cancellationId, teardownFailure ?? (succeeded ? "already_complete" : controller.signal.aborted ? "cancelled" : "already_error"));

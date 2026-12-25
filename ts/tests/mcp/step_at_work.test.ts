@@ -10,7 +10,7 @@ import { groupState } from "../../src/connectors/process_group.js";
 import { procStartTime } from "../../src/connectors/proc_identity.js";
 import { StratumEngine } from "../../src/engine/engine.js";
 import { createEvaluator } from "../../src/eval/expr.js";
-import { createToolDispatcher } from "../../src/mcp/server.js";
+import { createToolDispatcher, type ToolDispatcher } from "../../src/mcp/server.js";
 
 // A step is never handed out while an agent of an earlier try is still at work on it.
 const roots: string[] = [];
@@ -67,7 +67,7 @@ async function harness(agent: () => Promise<unknown> = async () => ({ text: "don
   return {
     run, runId,
     token: (planned.ready as Array<{ dispatchToken: string }>)[0]!.dispatchToken,
-    call: (tool: string, request: Record<string, unknown>) => dispatcher.call(tool, request),
+    call: (tool: Parameters<ToolDispatcher["call"]>[0], request: Record<string, unknown>) => dispatcher.call(tool, request),
     start: (stepId: string) => dispatcher.call("stratum_agent_run", { agent: "codex", prompt: "p", cwd: process.cwd(), cancellationId: randomUUID(), flow: { runId, stepId } }),
     events: async () => (JSON.parse(await readFile(join(stateRoot, `${runId}.json`), "utf8")) as { events: Array<{ kind?: string; type?: string }> }).events,
     record: async (meta: Record<string, unknown>) => {
@@ -139,5 +139,16 @@ describe("a step whose earlier agent still works", () => {
 
     endGroup(left.childPid);
     await vi.waitFor(async () => { await subject.start("build"); }, { timeout: 5_000, interval: 100 });
+  });
+
+  it("is ended by a cancel when its own call could not stop it", async () => {
+    const left = await group(false);
+    const subject = await harness(async (...args: unknown[]) => {
+      (args[0] as { onSpawn?: (pid: number) => void }).onSpawn?.(left.childPid);
+      throw Object.assign(new Error("the agent did not stop"), { code: "CANCELLATION_TEARDOWN_TIMEOUT" });
+    });
+    await refusal(subject.start("build"));
+    expect(await subject.call("stratum_flow_cancel", { runId: subject.runId })).toMatchObject({ status: "cancelled", agents: { signalled: 1, reaped: 1, unsettled: 0 } });
+    expect(groupState(left.childPid)).toBe("gone");
   });
 });
