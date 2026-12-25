@@ -527,7 +527,7 @@ async function evaluateLlmPredicates(
         reason: result.reason,
         stakes: result.stakes,
         model: result.model,
-        usage: { tokens: result.usage.tokens ?? 0 },
+        usage: result.usage.tokens === undefined ? {} : { tokens: result.usage.tokens },
       })),
     },
     // Guard canonical JSON intentionally rejects floats. The TS judge's USD

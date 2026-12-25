@@ -2941,7 +2941,8 @@ export class StratumEngine {
         delete usage.dispatches;
         const receiptItem = fanoutItem === undefined ? undefined : state.fanout?.items[fanoutItem.itemIndex];
         const dispatchFailure = judgedDispatches !== undefined ? this.debit(run, step, state, judgedDispatches, "settle", scope) : undefined;
-        const costFailure = hasBudget(usage)
+        // A judge that called a model and cannot say what it used gives an empty usage: booked too, as unknown.
+        const costFailure = hasBudget(usage) || (outcome?.usage !== undefined && judgedDispatches === undefined)
           ? this.settleLegacyReceipt(run, usage, "judged", outcome?.model === undefined ? undefined : {
             model: outcome.model.length > 0 ? outcome.model : "unknown", durationMs: 0,
           }, { scope, step, state, ...(receiptItem !== undefined ? { item: receiptItem } : {}) })

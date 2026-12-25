@@ -75,11 +75,19 @@ describe("evaluateJudgedViaCodex", () => {
 
   it("leaves the cost out when a call went out and nobody measured it", async () => {
     const silent = fakeRun('{"holds":true,"reason":"r"}', {});
-    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: silent.run })).usage).toEqual({ tokens: 0 });
+    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: silent.run })).usage).toEqual({});
     const broken = (async () => { throw new Error("connection lost"); }) as unknown as typeof runAgent;
-    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: broken })).usage).toEqual({ tokens: 0 });
+    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: broken })).usage).toEqual({});
     const free = fakeRun('{"holds":true,"reason":"r"}', { tokens: 100, usd: 0 });
     expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: free.run })).usage).toEqual({ tokens: 100, usd: 0 });
+  });
+
+  it("charges what a failed call had already used, tokens and price", async () => {
+    const failing = (usage: unknown) => (async () => { throw Object.assign(new Error("turn failed"), { usage }); }) as unknown as typeof runAgent;
+    const judged = async (usage: unknown) => (await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: failing(usage) })).usage;
+    expect(await judged({ tokens: 300, ms: 5, usd: 0.02 })).toEqual({ tokens: 300, usd: 0.02 });
+    // No usage was reported before the end: how much it was is not known, and it is not 0.
+    expect(await judged({ tokens: 0, ms: 5 })).toEqual({});
   });
 
   it("prefers connector-reported usd over the conservative estimate", async () => {

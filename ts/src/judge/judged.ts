@@ -34,10 +34,10 @@ export interface JudgedResult {
   stakes: Stakes;
   model: string;
   /**
-   * Directly compatible with the P1 engine's ledger debit shape. No `usd` = a call went out and nobody can say what it
-   * cost. `usd: 0` is said only when no call was made, or when its price is really 0.
+   * Directly compatible with the P1 engine's ledger debit shape. No `tokens` or no `usd` = a call went out and nobody
+   * can say what it used or cost. A 0 is said only when no call was made, or when its price is really 0.
    */
-  usage: Required<Pick<Budget, "tokens">> & Pick<Budget, "usd">;
+  usage: Pick<Budget, "tokens" | "usd">;
 }
 
 export const judgedResultSchema = z.object({
@@ -110,14 +110,15 @@ function ledgerUsage(model: string, usage: AiUsage): JudgedResult["usage"] {
   const unattributed = Math.max(0, tokens - attributed);
   // No token count or no price for the model: the cost is unknown, never 0.
   const usd = tokens > 0 ? knownUsdFromTokens(model, { inputTokens, outputTokens: outputTokens + unattributed }) : undefined;
-  return { tokens, ...(usd !== undefined ? { usd } : {}) };
+  return { ...(tokens > 0 ? { tokens } : {}), ...(usd !== undefined ? { usd } : {}) };
 }
 
-function usageFromError(error: unknown): AiUsage {
+/** What a failed call had already used, as the connector or provider put it on the error. */
+export function usageFromError(error: unknown): { inputTokens?: number; outputTokens?: number; totalTokens?: number; tokens?: number; usd?: number } {
   if (typeof error !== "object" || error === null || !("usage" in error)) return {};
   const usage = (error as { usage?: unknown }).usage;
   if (typeof usage !== "object" || usage === null) return {};
-  return usage as AiUsage;
+  return usage;
 }
 
 function count(value: number | undefined): number {
