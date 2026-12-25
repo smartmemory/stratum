@@ -3,10 +3,11 @@ import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { processIdentity, procStartTime } from "../connectors/proc_identity.js";
+import { groupState, killGroup, recordedGroupState } from "../connectors/process_group.js";
 import type { EvaluateRunner, EvaluateRunResult } from "./engine.js";
 import type { CommandRecord } from "./state.js";
 
-type Identity = (pid: number, startTime: string) => Promise<"alive" | "dead" | "unknown">;
+type Identity = typeof processIdentity;
 
 /**
  * Runs the declared command ($1) so that its result outlives this process: output goes to files
@@ -68,7 +69,7 @@ async function runCommand(
       const processStart = await procStartTime(child.pid);
       await started({ pid: child.pid, ...(processStart !== undefined ? { processStart } : {}) });
     } catch (error) {
-      killGroup(child.pid);
+      await endGroup(child.pid);
       throw error;
     }
   }
@@ -79,15 +80,30 @@ async function runCommand(
   clearTimeout(timer);
   if (outcome === "timeout") {
     // Kill the process group, not just the shell, so backgrounded children die too.
-    if (child.pid !== undefined) killGroup(child.pid);
+    if (child.pid !== undefined && !await endGroup(child.pid)) {
+      console.warn(`a command that ran out of time may still be at work (process group ${child.pid})`);
+    }
     return timedOut(timeoutMs);
   }
   if (outcome.error !== undefined) return { ok: false, kind: "exit", reason: outcome.error.message };
   return await storedResult(files) ?? { ok: false, kind: "exit", reason: `exit code ${String(outcome.code)}` };
 }
 
-function killGroup(pid: number): void {
-  try { process.kill(-pid, "SIGKILL"); } catch { /* already exited */ }
+/** How long an end is waited for before the answer is "could not be told". */
+const END_WAIT_MS = 3_000;
+
+/** Whether the whole group is seen to be gone within the wait. */
+async function groupEnds(pid: number): Promise<boolean> {
+  for (const end = Date.now() + END_WAIT_MS; groupState(pid) !== "gone"; await new Promise((resolve) => setTimeout(resolve, 20))) {
+    if (Date.now() >= end) return false;
+  }
+  return true;
+}
+
+/** Kills a group that is proven to be ours. A signal is not an end: true only when the group is gone. */
+async function endGroup(pid: number): Promise<boolean> {
+  try { killGroup(pid, "SIGKILL"); } catch { /* gone already, or not ours to signal: the look below tells */ }
+  return groupEnds(pid);
 }
 
 function timedOut(timeoutMs: number): EvaluateRunResult {
@@ -112,19 +128,6 @@ async function storedResult(files: string): Promise<EvaluateRunResult | undefine
   }
 }
 
-/** Whether a command an earlier Stratum started is still at work. Like `processIdentity`, "dead" is a
- *  positive finding: anything that could not be told is "unknown", and nothing may be started on that. */
-async function commandState(record: CommandRecord, identity: Identity): Promise<"alive" | "dead" | "unknown"> {
-  const probe = (pid: number): "there" | "gone" | "unknown" => {
-    try { process.kill(pid, 0); return "there"; } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "unknown";
-    }
-  };
-  // The shell is gone, but what it started may live on in its group. A group id is not reused while it has members.
-  if (probe(record.pid) === "gone") return probe(-record.pid) === "gone" ? "dead" : "unknown";
-  return record.processStart === undefined ? "unknown" : await identity(record.pid, record.processStart);
-}
-
 const POLL_MS = 100;
 const STATE_EVERY_MS = 1_000;
 /** A process that is just ending can be unreadable for a moment; only a lasting "unknown" counts. */
@@ -143,13 +146,13 @@ export async function earlierCommandResult(
     const result = await storedResult(files);
     if (result !== undefined) return result;
     if (Date.now() < nextState) continue;
-    const state = await commandState(record, identity);
+    const state = await recordedGroupState(record.pid, record.processStart, identity);
     nextState = Date.now() + STATE_EVERY_MS;
     // It may have written its result between the two looks.
-    if (state === "dead") return await storedResult(files) ?? "interrupted";
+    if (state === "gone") return await storedResult(files) ?? "interrupted";
     if (state === "alive") {
       unknownSince = undefined;
-      if (Date.now() >= deadline) { killGroup(record.pid); return timedOut(record.timeoutMs); }
+      if (Date.now() >= deadline) return await endGroup(record.pid) ? timedOut(record.timeoutMs) : "unknown";
     } else {
       unknownSince ??= Date.now();
       if (Date.now() - unknownSince >= UNKNOWN_GRACE_MS) return "unknown";
@@ -157,11 +160,12 @@ export async function earlierCommandResult(
   }
 }
 
-/** Ends a command nobody wants the result of any more. False: it could not be told whether it is still at work. */
+/** Ends a command nobody wants the result of any more. True only when everything it started is gone. Without proof that
+ *  the group is ours it gets no signal, only a moment to end by itself. */
 export async function endEarlierCommand(record: CommandRecord, identity: Identity = processIdentity): Promise<boolean> {
-  const state = await commandState(record, identity);
-  if (state === "alive") killGroup(record.pid);
-  return state !== "unknown";
+  const state = await recordedGroupState(record.pid, record.processStart, identity);
+  if (state === "gone") return true;
+  return state === "alive" ? endGroup(record.pid) : groupEnds(record.pid);
 }
 
 /** Where a step's command keeps its input and output while it runs: beside the run files, one folder per step. */

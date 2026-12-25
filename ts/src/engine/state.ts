@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setPin, type LessonPin, type LessonSuppression } from "../learn/deliver.js";
 import type { PolicyRuleMap, RuleVerdict } from "../policy/types.js";
 import type { RunnerRecord } from "../connectors/runner-facts.js";
@@ -362,7 +362,8 @@ export class StateStore {
   readonly root: string;
 
   constructor(root = join(homedir(), ".stratum", "ts", "flows")) {
-    this.root = root;
+    // Commands write below this folder from the project folder, so a relative path would lead them elsewhere.
+    this.root = resolve(root);
   }
 
   async save(run: PersistedRun): Promise<void> {

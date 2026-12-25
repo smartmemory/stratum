@@ -490,6 +490,22 @@ describe("StratumEngine usage receipts", () => {
     expect(judgedReceipt?.dispatchId).toMatch(/^legacy:\d+$/);
   });
 
+  it("books a judge's call whose use nobody measured, so its cost stays unknown instead of unmentioned", async () => {
+    const judged = await subject({ judge: async () => ({ holds: true, reason: "sound", model: "judge-model", usage: {} }) });
+    const spec = {
+      version: 1,
+      contracts: { Result: { value: "string" } },
+      flows: { entry: "main", main: {
+        input: { name: "string" }, output: { from: "${checked.output}", contract: "Result" },
+        steps: [{ id: "checked", do: "checked", out: "Result", ensure: [{ judged: { statement: "sound", stakes: "cheap" } }] }],
+      } },
+    };
+    const planned = await judged.engine.plan(spec, { name: "x" });
+    if (planned.status !== "ready") throw new Error("expected judged step");
+    await judged.engine.stepDone(planned.runId, "checked", { output: { value: "done" } }, planned.ready[0]!.dispatchToken);
+    expect((await judged.store.load(planned.runId)).receipts).toMatchObject([{ source: "judged", amount: {} }]);
+  });
+
   it('rejects client receipts in the reserved "legacy:" namespace', async () => {
     const { engine } = await subject();
     const planned = await engine.plan(linearSpec(), { name: "x" });

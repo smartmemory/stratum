@@ -14,7 +14,7 @@ import { procStartTime } from "../connectors/proc_identity.js";
 import { AGENT_TYPES, describeAgentTypes } from "../connectors/base.js";
 import type { AgentType, CodexSandboxMode, ConnectorEventHandler } from "../connectors/base.js";
 import type { CodexApprovalPolicy } from "../config/types.js";
-import { CheckpointOperationError, InputValidationError, SpecValidationError, StratumEngine, type AuditTrail, type BgFlowPollResponse, type EngineResponse, type FlowPollResponse } from "../engine/engine.js";
+import { CheckpointOperationError, InputValidationError, SpecValidationError, StratumEngine, type AuditTrail, type BgFlowPollResponse, type CommandLeft, type EngineResponse, type FlowPollResponse } from "../engine/engine.js";
 import { mcpCaller } from "../engine/caller.js";
 import type { Caller } from "../engine/state.js";
 import { cancelFlow, EMPTY_AGENTS } from "../engine/flow_cancel.js";
@@ -106,6 +106,7 @@ function defaultEngine(stateRoot?: string, caller?: () => Caller | undefined): S
     ...(resolvedRoot ? { stateRoot: resolvedRoot } : {}),
     evaluator: createEvaluator(),
     judge,
+    judgeNeedsProject: backend === "codex",
     evaluateRunner: createEvaluateRunner(),
     caller: caller ?? (() => mcpCaller(undefined)),
   });
@@ -544,7 +545,7 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
         }
         if (tool === "stratum_flow_cancel" && error instanceof Error && "code" in error
           && ["CANCELLATION_TEARDOWN_TIMEOUT", "CANCELLATION_UNCONFIRMED"].includes(String(error.code))) {
-          const failure = error as Error & { status?: string; flowSettled?: boolean; reason?: string; holderPid?: number; agents?: AgentCancelSummary };
+          const failure = error as Error & { status?: string; flowSettled?: boolean; reason?: string; holderPid?: number; commands?: CommandLeft[]; agents?: AgentCancelSummary };
           // R1-5: report the ENGINE'S status and the flow-side fact separately. A hardcoded
           // "cancelled" here would claim a terminal state the run may not have — and a
           // consumer that reads the code as "the cancel failed" will retry into a settled run.
@@ -555,6 +556,7 @@ export function createToolDispatcher(dependencies: McpDependencies = {}): ToolDi
             flowSettled: failure.flowSettled ?? false,
             ...(failure.reason !== undefined ? { reason: failure.reason } : {}),
             ...(failure.holderPid !== undefined ? { holderPid: failure.holderPid } : {}),
+            ...(failure.commands !== undefined ? { commands: failure.commands } : {}),
             // F8: the ONE summary literal, shared with cancelFlow. A hand-written copy here
             // drifted from the contract the moment `gone` and `unreaped` were added, and the
             // shape check below then rejected the very envelope this branch exists to send.

@@ -1,10 +1,11 @@
 import { reapFlowAgents, signalFlowAgents, type AgentCancelSummary, type SweepOptions } from "../connectors/foreground_registry.js";
-import type { FlowCancelResult, StratumEngine } from "./engine.js";
+import type { CommandLeft, FlowCancelResult, StratumEngine } from "./engine.js";
 import type { RunStatus } from "./state.js";
 
 export interface FlowCancelAck extends FlowCancelResult {
   /** True only when flowSettled AND every claimed agent entry is reaped or durably settled
-   *  (R1-5). Never true alongside an unresolved or unreachable-unsettled entry. */
+   *  (R1-5) AND no command of the run may still be at work. Never true alongside an unresolved
+   *  or unreachable-unsettled entry. */
   acknowledged: boolean;
   agents: AgentCancelSummary;
 }
@@ -39,6 +40,8 @@ export interface CancelFailure extends Error {
   agents: AgentCancelSummary;
   reason?: "run_lock_held" | "engine_dispatch_active" | "local_teardown_timeout";
   holderPid?: number;
+  /** Commands of the run that may still be at work. */
+  commands?: CommandLeft[];
 }
 
 export const EMPTY_AGENTS: AgentCancelSummary = Object.freeze({
@@ -194,9 +197,11 @@ export async function cancelFlow(
     && agents.unsettled === 0
     && agents.unresolved === 0
     && agents.unreachable === 0
-    && agents.unreaped === 0;
+    && agents.unreaped === 0
+    && settled.commands === undefined;
   if (!acknowledged) {
-    const code = agents.unreachable > 0 && agents.unresolved === 0 && agents.unreaped === 0
+    // A command left at work is like an unreachable agent: more waiting here would not settle it.
+    const code = (agents.unreachable > 0 || settled.commands !== undefined) && agents.unresolved === 0 && agents.unreaped === 0
       ? "CANCELLATION_UNCONFIRMED"
       : "CANCELLATION_TEARDOWN_TIMEOUT";
     // R3-5: every failure leaves this function as ONE structured error with the same fields,
@@ -205,7 +210,9 @@ export async function cancelFlow(
     throw cancelError(code, {
       runId, status: settled.status, flowSettled: settled.flowSettled, agents,
       ...(localTimedOut ? { reason: "local_teardown_timeout" as const } : {}),
-    });
+      ...(settled.commands !== undefined ? { commands: settled.commands } : {}),
+    }, settled.commands && `run ${runId} is ${settled.status}, but ${settled.commands.map(({ stepId, pid }) =>
+      `the command of step ${stepId} may still be at work (process group ${pid})`).join(" and ")}. Cancel again once it has ended`);
   }
   return { ...settled, acknowledged, agents };
 }

@@ -487,10 +487,10 @@ export function _maybeReplay(
   };
 }
 
-function defaultJudge(): GuardJudge {
+function defaultJudge(workspaceRoot: string | null): GuardJudge {
   return judgeBackend() === "openai"
     ? (predicate, context) => evaluateJudged(predicate, context)
-    : (predicate, context) => evaluateJudgedViaCodex(predicate, context);
+    : (predicate, context) => evaluateJudgedViaCodex(predicate, context, workspaceRoot === null ? {} : { cwd: workspaceRoot });
 }
 
 async function evaluateLlmPredicates(
@@ -527,7 +527,7 @@ async function evaluateLlmPredicates(
         reason: result.reason,
         stakes: result.stakes,
         model: result.model,
-        usage: { tokens: result.usage.tokens ?? 0 },
+        usage: result.usage.tokens === undefined ? {} : { tokens: result.usage.tokens },
       })),
     },
     // Guard canonical JSON intentionally rejects floats. The TS judge's USD
@@ -613,7 +613,7 @@ export async function guardTransition(
       "LLM-tier predicates present but no verifier available",
     );
   } else {
-    const judged = await evaluateLlmPredicates(llm, snapshot.stakes, options.judge ?? defaultJudge(), {
+    const judged = await evaluateLlmPredicates(llm, snapshot.stakes, options.judge ?? defaultJudge(snapshot.workspaceRoot), {
       result: { resource_id: resourceId, edge: snapshot.edge, artifacts, modified_files: modifiedFiles },
     });
     for (const evaluation of judged.evaluations) predicateResults.set(evaluation.predicate, evaluation.met);

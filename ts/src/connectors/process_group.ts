@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { processIdentity } from "./proc_identity.js";
 
 /** STRAT-CANCEL-EPERM-1. On macOS, `kill(-pgid, sig)` fails with EPERM (not ESRCH) when every
  *  remaining member of the group is an exited, unreaped zombie, while `kill(pid, 0)` on the same
@@ -42,4 +43,28 @@ export function killGroup(pid: number, signal: NodeJS.Signals | 0, deps: GroupDe
     }
     throw error;
   }
+}
+
+/** Only ESRCH means gone, plus EPERM on a verified zombie-only group. Any other EPERM means "exists, not ours". */
+export function groupState(pid: number): "alive" | "gone" | "unknown" {
+  try { killGroup(pid, 0); return "alive"; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "unknown"; }
+}
+
+/**
+ * The one answer to "is what we started as this group still at work?", for commands and agents alike.
+ * "gone" needs the whole group to be gone: a leader that ended may have left children at work.
+ * "alive" means the leader is proven to be ours; only then may the group be signalled.
+ */
+export async function recordedGroupState(
+  pid: number, startTime: string | undefined, identity: typeof processIdentity = processIdentity,
+): Promise<"alive" | "gone" | "unknown"> {
+  const leader = startTime === undefined ? "unknown" : await identity(pid, startTime);
+  if (leader === "alive") return "alive";
+  if (groupState(pid) === "gone") return "gone";
+  if (leader === "unknown") return "unknown";
+  // The group answers but its leader is not ours. A pid is not given out again while its old group has members:
+  // with another process there the old group is gone, with nobody there our leader ended and left children.
+  try { process.kill(pid, 0); return "gone"; }
+  catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM" ? "gone" : "unknown"; }
 }

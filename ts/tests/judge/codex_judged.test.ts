@@ -1,10 +1,12 @@
 import { catalog, testModels } from "../helpers/models.js";
 import { describe, expect, it } from "vitest";
 import type { runAgent } from "../../src/connectors/runner.js";
-import { evaluateJudgedViaCodex } from "../../src/judge/codex_judged.js";
+import { evaluateJudgedViaCodex as judgeViaCodex } from "../../src/judge/codex_judged.js";
 import { judgeBackend } from "../../src/mcp/server.js";
 
 type RunArgs = Parameters<typeof runAgent>[0];
+
+const evaluateJudgedViaCodex: typeof judgeViaCodex = (predicate, context, options) => judgeViaCodex(predicate, context, { cwd: "/project", ...options });
 
 function fakeRun(text: string, usage: { tokens?: number; usd?: number } = { tokens: 100 }) {
   const calls: RunArgs[] = [];
@@ -75,11 +77,19 @@ describe("evaluateJudgedViaCodex", () => {
 
   it("leaves the cost out when a call went out and nobody measured it", async () => {
     const silent = fakeRun('{"holds":true,"reason":"r"}', {});
-    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: silent.run })).usage).toEqual({ tokens: 0 });
+    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: silent.run })).usage).toEqual({});
     const broken = (async () => { throw new Error("connection lost"); }) as unknown as typeof runAgent;
-    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: broken })).usage).toEqual({ tokens: 0 });
+    expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: broken })).usage).toEqual({});
     const free = fakeRun('{"holds":true,"reason":"r"}', { tokens: 100, usd: 0 });
     expect((await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: free.run })).usage).toEqual({ tokens: 100, usd: 0 });
+  });
+
+  it("charges what a failed call had already used, tokens and price", async () => {
+    const failing = (usage: unknown) => (async () => { throw Object.assign(new Error("turn failed"), { usage }); }) as unknown as typeof runAgent;
+    const judged = async (usage: unknown) => (await evaluateJudgedViaCodex({ statement: "s" }, {}, { run: failing(usage) })).usage;
+    expect(await judged({ tokens: 300, ms: 5, usd: 0.02 })).toEqual({ tokens: 300, usd: 0.02 });
+    // No usage was reported before the end: how much it was is not known, and it is not 0.
+    expect(await judged({ tokens: 0, ms: 5 })).toEqual({});
   });
 
   it("prefers connector-reported usd over the conservative estimate", async () => {
@@ -93,6 +103,14 @@ describe("evaluateJudgedViaCodex", () => {
     const result = await evaluateJudgedViaCodex({ statement: "s", stakes: "__proto__" as never }, {}, { run });
     expect(result).toMatchObject({ holds: false, model: "none", usage: { tokens: 0, usd: 0 } });
     expect(result.reason).toMatch(/^judge_error: unknown stakes/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("fails closed without dispatching when nobody said which project folder it belongs to", async () => {
+    const { run, calls } = fakeRun('{"holds":true,"reason":"r"}');
+    expect(await judgeViaCodex({ statement: "s" }, {}, { run })).toMatchObject({
+      holds: false, reason: expect.stringContaining("no project folder"), usage: { tokens: 0, usd: 0 },
+    });
     expect(calls).toHaveLength(0);
   });
 

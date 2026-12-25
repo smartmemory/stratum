@@ -49,6 +49,7 @@ export async function flowCommand(args: string[]): Promise<number> {
         status: failure.status, flowSettled: failure.flowSettled, agents: failure.agents,
         ...(failure.reason !== undefined ? { reason: failure.reason } : {}),
         ...(failure.holderPid !== undefined ? { holderPid: failure.holderPid } : {}),
+        ...(failure.commands !== undefined ? { commands: failure.commands } : {}),
         message: failure.message,
       });
       process.stderr.write(`stratum flow cancel: ${failure.message}\n`);

@@ -93,13 +93,13 @@ describe("judged predicates", () => {
       stakes: "paranoid",
       model: "test-codex-c/medium",
     });
-    // The request went out and nobody said what it cost: unknown, not free.
-    expect(result.usage).toEqual({ tokens: 0 });
+    // The request went out and nobody said what it used or cost: unknown, not free.
+    expect(result.usage).toEqual({});
   });
 
   it("leaves the cost out when the provider reported no tokens", async () => {
     generateObjectMock.mockResolvedValue({ object: { holds: true, reason: "ok" }, usage: {} } as never);
-    expect((await evaluateJudged({ statement: "x" })).usage).toEqual({ tokens: 0 });
+    expect((await evaluateJudged({ statement: "x" })).usage).toEqual({});
   });
 
   it("rejects an empty statement before dispatch", async () => {

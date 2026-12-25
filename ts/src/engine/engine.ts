@@ -294,6 +294,9 @@ export interface BgFlowPollResponse extends FlowPollResponse {
   bg: { status: BgStatus; cancelRequested: boolean; pendingGates: string[] };
 }
 
+/** A command whose end could not be seen: `pid` names its process group. */
+export interface CommandLeft { stepId: string; pid: number }
+
 /** The engine half of a foreground cancel.
  *
  *  `flowSettled` is true when the run is durably `cancelled` — either because THIS call moved
@@ -309,6 +312,8 @@ export interface FlowCancelResult {
   flowSettled: boolean;
   /** True only when this call performed the settle. */
   settledByThisCall: boolean;
+  /** Commands of this run that may still be at work. Absent when none is left. The next cancel asks again. */
+  commands?: CommandLeft[];
   reason?: string;
   ledger: LedgerInfo;
 }
@@ -331,6 +336,8 @@ export interface StratumEngineOptions {
   evaluator: Evaluator;
   /** Runner for `judged:` ensure predicates. Absent = judged predicates fail closed. */
   judge?: JudgeRunner;
+  /** The judge is a program on this computer: it starts in the run's project folder, and not at all without one. */
+  judgeNeedsProject?: boolean;
   /** Runner for `evaluate:` steps. Absent = evaluate steps fail closed. */
   evaluateRunner?: EvaluateRunner;
   /** Engine-owned P4 dispatch seam. Defaults to the P3 connector runner. */
@@ -390,9 +397,9 @@ async function projectProblem(root: string | undefined): Promise<string | undefi
   return `project folder ${root} is not there`;
 }
 
-/** Steps the engine itself runs in the project folder: commands, the agents of a fan-out and, in a background run,
- *  every agent. Without a folder they would run wherever the server stands. `open` narrows the entry flow's steps. */
-function projectBoundSteps(spec: Specification, background: boolean, open: (step: Step) => boolean = () => true): ValidationError[] {
+/** Steps the engine itself runs in the project folder: commands, the agents of a fan-out, in a background run every
+ *  agent, and the judge of a result when that is a local program. Without a folder they would run wherever the server stands. `open` narrows the entry flow's steps. */
+function projectBoundSteps(spec: Specification, background: boolean, localJudge: boolean, open: (step: Step) => boolean = () => true): ValidationError[] {
   const found: ValidationError[] = [];
   const visit = (name: string, seen: readonly string[], keep: (step: Step) => boolean): void => {
     const flow = spec.flows[name];
@@ -402,6 +409,7 @@ function projectBoundSteps(spec: Specification, background: boolean, open: (step
       const what = step.evaluate !== undefined ? "runs a command"
         : step.fanout !== undefined && step.fanout.dispatch !== "consumer" ? "starts agents"
         : background && step.do !== undefined ? "starts an agent"
+        : localJudge && [step, ...(step.fanout?.steps ?? [])].some((part) => part.ensure?.some((predicate) => "judged" in predicate)) ? "has its result judged"
         : undefined;
       if (what !== undefined) {
         found.push({
@@ -434,6 +442,7 @@ export class StratumEngine {
   private readonly store: StateStore;
   private readonly evaluator: Evaluator;
   private readonly judge?: JudgeRunner;
+  private readonly judgeNeedsProject: boolean;
   private readonly evaluateRunner?: EvaluateRunner;
   private readonly connector: EngineConnector;
   private readonly learnEgress: LearnEgressDriver;
@@ -482,6 +491,7 @@ export class StratumEngine {
       .catch(() => undefined);
     this.evaluator = options.evaluator;
     if (options.judge) this.judge = options.judge;
+    this.judgeNeedsProject = options.judgeNeedsProject ?? false;
     if (options.evaluateRunner) this.evaluateRunner = options.evaluateRunner;
     this.connector = options.connector ?? defaultConnector;
     this.learnEgress = options.learnEgress ?? new LearnEgress({
@@ -679,7 +689,7 @@ export class StratumEngine {
     const flow = effectiveSpec.flows[flowName];
     if (!flow) throw new Error("entry flow missing after validation");
     if (options.workspaceRoot === undefined) {
-      const homeless = projectBoundSteps(effectiveSpec, background);
+      const homeless = projectBoundSteps(effectiveSpec, background, this.judgeNeedsProject);
       if (homeless.length > 0) throw new SpecValidationError(homeless);
     }
     const steps: Record<string, StepState> = Object.create(null);
@@ -1380,6 +1390,10 @@ export class StratumEngine {
       // completed this run.
       const persisted = await this.store.load(runId);
       if (persisted.status !== "running") {
+        // Commands an earlier cancel could not see ending are asked for again.
+        const known = Object.keys(persisted.commands ?? {}).length;
+        const left = persisted.status === "cancelled" ? await this.endCommands(persisted) : [];
+        if (persisted.status === "cancelled" && left.length < known) await this.persistTerminalCancel(persisted);
         return {
           runId,
           status: persisted.status,
@@ -1387,6 +1401,7 @@ export class StratumEngine {
           settledByThisCall: false,
           reason: `already_${persisted.status}`,
           ledger: this.ledgerInfo(persisted),
+          ...(left.length > 0 ? { commands: left } : {}),
         };
       }
       // Only NOW, with the run known to be durably running, does the lease decide whether this
@@ -1397,8 +1412,11 @@ export class StratumEngine {
       // burn on the very same object — which is the whole reason the lease restricts this
       // path to the driving process (R4-4).
       const run = await this.loadRun(runId);
-      await this.terminalCancel(run, reason);
-      return { runId, status: run.status, flowSettled: true, settledByThisCall: true, ledger: this.ledgerInfo(run) };
+      const left = await this.terminalCancel(run, reason);
+      return {
+        runId, status: run.status, flowSettled: true, settledByThisCall: true, ledger: this.ledgerInfo(run),
+        ...(left.length > 0 ? { commands: left } : {}),
+      };
     }, { timeoutMs: cancelLockWaitMs() });
   }
 
@@ -1621,7 +1639,7 @@ export class StratumEngine {
     // An old run without a project is not held here: its gate could never be approved. The step itself refuses.
     if (run.workspaceRoot === undefined) return;
     const open = (step: Step): boolean => decision === "revise" || !terminal(run.steps[step.id]?.status ?? "pending");
-    if (projectBoundSteps(spec, run.bgDriven === true, open).length === 0) return;
+    if (projectBoundSteps(spec, run.bgDriven === true, this.judgeNeedsProject, open).length === 0) return;
     const problem = await projectProblem(run.workspaceRoot);
     if (problem !== undefined) throw new Error(problem);
   }
@@ -2888,8 +2906,11 @@ export class StratumEngine {
         // (non-boolean holds, invalid usage) must fail the attempt, never pass it.
         let outcome: JudgedOutcome | undefined;
         let failureReason: string | undefined;
+        const homeless = this.judgeNeedsProject ? await projectProblem(run.workspaceRoot) : undefined;
         if (!this.judge) {
           failureReason = "judged predicate requires a configured judge runner";
+        } else if (homeless !== undefined) {
+          failureReason = `the judge was not started: ${homeless}`;
         } else {
           try {
             const raw = (await this.judge(predicate.judged, { result: output, input: scope.input }, run.workspaceRoot === undefined ? {} : { workspaceRoot: run.workspaceRoot })) as
@@ -2928,7 +2949,8 @@ export class StratumEngine {
         delete usage.dispatches;
         const receiptItem = fanoutItem === undefined ? undefined : state.fanout?.items[fanoutItem.itemIndex];
         const dispatchFailure = judgedDispatches !== undefined ? this.debit(run, step, state, judgedDispatches, "settle", scope) : undefined;
-        const costFailure = hasBudget(usage)
+        // A judge that called a model and cannot say what it used gives an empty usage: booked too, as unknown.
+        const costFailure = hasBudget(usage) || (outcome?.usage !== undefined && judgedDispatches === undefined)
           ? this.settleLegacyReceipt(run, usage, "judged", outcome?.model === undefined ? undefined : {
             model: outcome.model.length > 0 ? outcome.model : "unknown", durationMs: 0,
           }, { scope, step, state, ...(receiptItem !== undefined ? { item: receiptItem } : {}) })
@@ -3874,13 +3896,8 @@ export class StratumEngine {
    *  — and not assertExternalMutationAllowed, because a bg-driven run is cancellable from
    *  outside. Do not "fix" the omission; it reintroduces the wedge this feature exists to
    *  break. Assumes the run lock is held: every caller is inside a locked section. */
-  private async terminalCancel(run: PersistedRun, reason?: string): Promise<EngineResponse> {
-    // A command an earlier Stratum left at work: nobody will take its result. One whose state cannot be
-    // told is not signalled; its record stays on the run.
-    for (const [id, record] of Object.entries(run.commands ?? {})) {
-      if (await endEarlierCommand(record, this.identity)) this.forgetCommand(run, id);
-      else console.warn(`run ${run.id}: the command of step ${id} may still be at work (process ${record.pid})`);
-    }
+  private async terminalCancel(run: PersistedRun, reason?: string): Promise<CommandLeft[]> {
+    const left = await this.endCommands(run);
     run.cancelRequested = true;
     const burned = burnIssuances(run);
     run.status = "cancelled";
@@ -3892,7 +3909,18 @@ export class StratumEngine {
     // only in THIS process; another engine's bgFlows map is reached by driveBg's own check.
     const bg = this.bgFlows.get(run.id);
     if (bg) { bg.cancelRequested = true; bg.status = "cancelled"; bg.pendingGates = []; }
-    return this.response(run);
+    return left;
+  }
+
+  /** Ends the commands an earlier Stratum left at work: nobody will take their result. Returns those whose end could
+   *  not be seen; their record stays on the run, so that the next cancel asks again. */
+  private async endCommands(run: PersistedRun): Promise<CommandLeft[]> {
+    const left = await Promise.all(Object.entries(run.commands ?? {}).map(async ([stepId, record]) => {
+      if (await endEarlierCommand(record, this.identity)) { this.forgetCommand(run, stepId); return []; }
+      console.warn(`run ${run.id}: the command of step ${stepId} may still be at work (process group ${record.pid})`);
+      return [{ stepId, pid: record.pid }];
+    }));
+    return left.flat();
   }
 
   private async terminalFailure(run: PersistedRun, failure: FailureContext): Promise<EngineResponse> {

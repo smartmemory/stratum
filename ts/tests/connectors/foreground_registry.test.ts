@@ -8,6 +8,7 @@ import {
   agentForegroundRoot,
   cancelFlowAgents,
   createForegroundRun,
+  flowAgentAlive,
   killAndReapGroup,
   reapFlowAgents,
   recordForegroundGroup,
@@ -626,4 +627,23 @@ describe("a group whose leader is gone while its child still ends", () => {
     expect(await killAndReapGroup(staying.pid, { startTime: staying.startTime, timeoutMs: 900, graceMs: 30, probes })).toBe("unreachable");
     expect(signals).toEqual(["SIGTERM"]);
   }, 30_000);
+
+  it("still counts as an agent at work, until the whole group is gone", async () => {
+    const { root, pid } = await running("flow-left", "ffff6666ffff");
+    await endLeaderOnly(pid);
+    expect(await flowAgentAlive("flow-left", { registryRoot: root })).toBe(true);
+    killGroup(pid, "SIGKILL");
+    await vi.waitFor(async () => { expect(await flowAgentAlive("flow-left", { registryRoot: root })).toBe(false); }, { timeout: 10_000, interval: 50 });
+  }, 20_000);
+
+  it("counts as an agent at work without a recorded start moment too, and never as one when its pid is another's by now", async () => {
+    const { root, pid, startTime } = await running("flow-old", "abab6666abab");
+    const record = (group: { childPid: number; procStartTime?: string }) =>
+      writeMeta(root, "abab6666abab", baseMeta("flow-old", { state: "running", groups: [group] }));
+    await record({ childPid: pid, procStartTime: `${startTime}-earlier` });
+    expect(await flowAgentAlive("flow-old", { registryRoot: root })).toBe(false);
+    await endLeaderOnly(pid);
+    await record({ childPid: pid });
+    expect(await flowAgentAlive("flow-old", { registryRoot: root })).toBe(true);
+  }, 20_000);
 });

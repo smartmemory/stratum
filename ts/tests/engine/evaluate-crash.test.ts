@@ -9,8 +9,10 @@ import { processGroupId, procStartTime } from "../../src/connectors/proc_identit
 import { killGroup } from "../../src/connectors/process_group.js";
 import { StratumEngine } from "../../src/engine/engine.js";
 import { createEvaluateRunner } from "../../src/engine/evaluate.js";
+import { cancelFlow } from "../../src/engine/flow_cancel.js";
 import type { PersistedRun } from "../../src/engine/state.js";
 import { createEvaluator } from "../../src/eval/expr.js";
+import { createToolDispatcher } from "../../src/mcp/server.js";
 
 /**
  * A command step at work when Stratum is killed. A real second process runs the plan and is
@@ -175,6 +177,42 @@ describe("a command step at work when Stratum was killed", () => {
     expect(await engine().flowCancel(runId)).toMatchObject({ status: "cancelled" });
     await until("the command to end", () => { try { process.kill(pid, 0); return false; } catch { return true; } });
     expect(await starts()).toHaveLength(1);
+  }, 60_000);
+
+  it("a cancel is confirmed only once everything the command started has ended, and asks again each time", async () => {
+    const { runId, pid } = await killedMidCommand();
+    const group = Object.values((await stored(runId)).commands!)[0]!.pid;
+    const cancel = () => cancelFlow(engine(), runId, { registryRoot: join(base, "agents") });
+    try {
+      process.kill(group, "SIGKILL"); // the first shell only; what it started works on
+      await until("the first shell to end", () => { try { process.kill(group, 0); return false; } catch { return true; } });
+      const left = {
+        code: "CANCELLATION_UNCONFIRMED", status: "cancelled", flowSettled: true, commands: [{ stepId: "check", pid: group }],
+        message: expect.stringMatching(/command of step check may still be at work/u),
+      };
+      await expect(cancel()).rejects.toMatchObject(left);
+      expect((await stored(runId)).status).toBe("cancelled");
+      await expect(cancel()).rejects.toMatchObject(left);
+      expect(() => process.kill(pid, 0)).not.toThrow(); // nobody proved whose group it is, so it got no signal
+    } finally { await writeFile(join(project, "go"), ""); }
+    await until("the group to end", () => { try { killGroup(group, 0); return false; } catch (error) { return isGone(error); } });
+    expect(await cancel()).toMatchObject({ status: "cancelled", acknowledged: true });
+    expect((await stored(runId)).commands).toBeUndefined();
+    expect(existsSync(join(state, ".commands", runId))).toBe(false);
+  }, 60_000);
+
+  it("a command whose start moment was never readable is not called ended", async () => {
+    const { runId, pid } = await killedMidCommand();
+    const run = await stored(runId);
+    const record = Object.values(run.commands!)[0]!;
+    delete record.processStart;
+    await writeFile(join(state, `${runId}.json`), JSON.stringify(run));
+    await expect(cancelFlow(engine(), runId, { registryRoot: join(base, "agents") }))
+      .rejects.toMatchObject({ code: "CANCELLATION_UNCONFIRMED", commands: [{ stepId: "check", pid: record.pid }] });
+    // The tool answer names it too, in its declared shape.
+    await expect(createToolDispatcher({ engine: engine(), foregroundRegistryRoot: join(base, "agents") }).call("stratum_flow_cancel", { runId }))
+      .rejects.toMatchObject({ data: { code: "CANCELLATION_UNCONFIRMED", status: "cancelled", flowSettled: true, commands: [{ stepId: "check", pid: record.pid }] } });
+    expect(() => process.kill(pid, 0)).not.toThrow();
   }, 60_000);
 });
 
