@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+- Fixed: a cancel is confirmed only when everything a command started has ended. Otherwise it names the step and process group that are left, and the next cancel asks again.
+- Fixed: a retry sees an agent as still at work while any process of its group lives.
+- Fixed: a relative STRATUM_STATE_ROOT also works for steps that run a command in the project folder.
+- Fixed: a judge call that fails keeps the tokens and cost it had reported, and unknown use is recorded as unknown, not 0.
+- Changed: with the local Codex judge, a plan with a judged check needs `workspaceRoot`. The judge, also a guard's, starts only in that project folder.
+
 - Fix: an edit made in the builder at the very moment a workflow opens is kept. The builder loaded the document a second time just after showing it.
 
 - Fix: a step handed out before the upgrade and answered after it is one row in the run view. With several such steps open at once nothing is guessed.
