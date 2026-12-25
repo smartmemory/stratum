@@ -99,7 +99,7 @@ export function computeRetryPreview(request: PreviewInputs): RetryPreview {
 function restartReason({ run, spec, input, workspaceRoot, busy, startOver, digest }: PreviewInputs): RestartReason | undefined {
   if (run === "missing") return "run_missing";
   if (run === "unreadable") return "run_unreadable";
-  if (run.status !== "running") return `run_${run.status}`;
+  if (run.status !== "running") return busy ? "run_busy" : `run_${run.status}`;
   if (run.cancelRequested === true) return "run_cancelled";
   if (busy) return "run_busy";
   if (startOver === true) return "start_over";

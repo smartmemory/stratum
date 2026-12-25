@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { processIdentity } from "./proc_identity.js";
+import { processGroupId, processIdentity, procStartTime } from "./proc_identity.js";
 
 /** STRAT-CANCEL-EPERM-1. On macOS, `kill(-pgid, sig)` fails with EPERM (not ESRCH) when every
  *  remaining member of the group is an exited, unreaped zombie, while `kill(pid, 0)` on the same
@@ -22,6 +22,21 @@ export function psGroupStates(pgid: number): string[] | undefined {
     }
     return states;
   } catch { return undefined; }
+}
+
+/** A process seen in a group of ours, with the start moment that proves later that it is still the same one. */
+export interface GroupMember { pid: number; processStart: string }
+
+/** The living members of a group. Ask only while the group is known to be ours: later they are the proof that it is. */
+export async function groupMembers(pgid: number): Promise<GroupMember[]> {
+  let listed: string;
+  try {
+    listed = execFileSync("ps", ["-axo", "pgid=,pid=,stat="], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"] });
+  } catch { return []; }
+  const pids = listed.split("\n").map((line) => line.trim().split(/\s+/))
+    .filter(([group, , stat]) => Number(group) === pgid && stat !== undefined && !stat.startsWith("Z")).map(([, pid]) => Number(pid));
+  const members = await Promise.all(pids.map(async (pid) => ({ pid, processStart: await procStartTime(pid) })));
+  return members.filter((member): member is GroupMember => member.processStart !== undefined);
 }
 
 const REAL: GroupDeps = { kill: (pid, signal) => { process.kill(pid, signal); }, groupStates: psGroupStates };
@@ -54,14 +69,19 @@ export function groupState(pid: number): "alive" | "gone" | "unknown" {
 /**
  * The one answer to "is what we started as this group still at work?", for commands and agents alike.
  * "gone" needs the whole group to be gone: a leader that ended may have left children at work.
- * "alive" means the leader is proven to be ours; only then may the group be signalled.
+ * "alive" means the leader, or a member noted while the group was ours, is proven to be the same process; only then may
+ * the group be signalled.
  */
 export async function recordedGroupState(
   pid: number, startTime: string | undefined, identity: typeof processIdentity = processIdentity,
+  members: readonly GroupMember[] = [],
 ): Promise<"alive" | "gone" | "unknown"> {
   const leader = startTime === undefined ? "unknown" : await identity(pid, startTime);
   if (leader === "alive") return "alive";
   if (groupState(pid) === "gone") return "gone";
+  for (const { pid: member, processStart } of members) {
+    if (await identity(member, processStart) === "alive" && await processGroupId(member) === pid) return "alive";
+  }
   if (leader === "unknown") return "unknown";
   // The group answers but its leader is not ours. A pid is not given out again while its old group has members:
   // with another process there the old group is gone, with nobody there our leader ended and left children.

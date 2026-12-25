@@ -104,6 +104,8 @@ export interface ForegroundRunMeta {
   groups: ForegroundGroup[];
   /** Stamped with `state: "settled"`. A settled entry is never signalled. */
   settledAt?: string;
+  /** The call that started the agent is over, but a group of it could not be ended. The entry stays unsettled as long. */
+  left?: true;
 }
 
 export interface AgentCancelSummary {
@@ -177,6 +179,7 @@ interface TrackedEntry {
   alreadySettled: boolean;
   serverPid?: number;
   serverProcStartTime?: string;
+  left?: true;
 }
 
 /** The cross-pass bookkeeping (R2-7). Each registry id is counted once in its final state,
@@ -272,6 +275,15 @@ export async function settleForegroundRun(registryId: string, options: RegistryR
   if (!meta) throw Object.assign(new Error(`foreground registry entry ${registryId} is missing or unreadable`), { code: "REGISTRY_WRITE_FAILED" });
   if (meta.state === "settled") return;
   await atomicWriteJson(metaPath(root, registryId), { ...meta, state: "settled", settledAt: new Date().toISOString() } satisfies ForegroundRunMeta);
+}
+
+/** For a call that ended while its agent could not be stopped: the entry stays open while one of its groups lives, so that
+ *  a cancel still reaches it and the step is not started beside it. With nothing left it is settled as usual. */
+export async function leaveForegroundRun(registryId: string, options: RegistryRootOptions = {}): Promise<void> {
+  const root = resolveRoot(options);
+  const meta = await readMeta(root, registryId);
+  if (!meta || meta.groups.length === 0 || await groupAtWork(meta, processIdentity) === undefined) return settleForegroundRun(registryId, options);
+  await atomicWriteJson(metaPath(root, registryId), { ...meta, left: true } satisfies ForegroundRunMeta);
 }
 
 // ── Killing ───────────────────────────────────────────────────────────────────
@@ -507,6 +519,7 @@ function absorb(accumulated: SignalledGroups, id: string, meta: ForegroundRunMet
   }
   entry.state = meta.state;
   if (meta.state === "settled") entry.settled = true;
+  if (meta.left === true) entry.left = true;
   // Re-read the owner every pass rather than trusting the first observation: the record a
   // sweep first sees may be a `starting` one whose fields are still being filled in.
   if (typeof meta.serverPid === "number") entry.serverPid = meta.serverPid;
@@ -527,19 +540,41 @@ function absorb(accumulated: SignalledGroups, id: string, meta: ForegroundRunMet
 /** Read-only: does an agent of this flow still work? An unsettled entry counts until each of its groups is gone, children
  *  of an ended leader included, or while the server that is about to start one is there. What cannot be told counts as working. */
 export async function flowAgentAlive(flowRunId: string, options: RegistryRootOptions & { identity?: ProcessIdentity } = {}): Promise<boolean> {
-  const identity = options.identity ?? processIdentity;
   for (const { meta } of await scan(resolveRoot(options), flowRunId)) {
-    if (meta.state === "settled") continue;
-    if (meta.state === "starting" && meta.groups.length === 0) {
-      // The server is one process, not a group of ours.
-      const { serverPid, serverProcStartTime: startTime } = meta;
-      if (startTime === undefined ? await procStartTime(serverPid) !== undefined : await identity(serverPid, startTime) !== "dead") return true;
-    }
-    for (const { childPid, procStartTime: startTime } of meta.groups) {
-      if (await recordedGroupState(childPid, startTime, identity) !== "gone") return true;
-    }
+    if (await groupAtWork(meta, options.identity ?? processIdentity) !== undefined) return true;
   }
   return false;
+}
+
+/** The process of an unsettled entry that still works, as told above. */
+async function groupAtWork(meta: ForegroundRunMeta, identity: ProcessIdentity): Promise<number | undefined> {
+  if (meta.state === "settled") return undefined;
+  if (meta.state === "starting" && meta.groups.length === 0) {
+    // The server is one process, not a group of ours.
+    const { serverPid, serverProcStartTime: startTime } = meta;
+    if (startTime === undefined ? await procStartTime(serverPid) !== undefined : await identity(serverPid, startTime) !== "dead") return serverPid;
+  }
+  for (const { childPid, procStartTime: startTime } of meta.groups) {
+    if (await recordedGroupState(childPid, startTime, identity) !== "gone") return childPid;
+  }
+  return undefined;
+}
+
+/** Read-only: the agent of an EARLIER try that still works on this flow, or on one step of it. What this server itself has
+ *  at work is not earlier, unless its call is over and it could not be stopped. An entry that names no step counts for each. */
+export async function earlierAgentAtWork(
+  flowRunId: string,
+  options: RegistryRootOptions & { identity?: ProcessIdentity; step?: { stepId?: string; itemIndex?: number } } = {},
+): Promise<{ pid: number; stepId?: string } | undefined> {
+  const differs = (left: unknown, right: unknown) => left !== undefined && right !== undefined && left !== right;
+  for (const { meta } of await scan(resolveRoot(options), flowRunId)) {
+    if (differs(meta.flow.stepId, options.step?.stepId) || differs(meta.flow.itemIndex, options.step?.itemIndex)) continue;
+    if (meta.left !== true && meta.serverPid === process.pid
+      && (meta.serverProcStartTime === undefined || meta.serverProcStartTime === await procStartTime(process.pid))) continue;
+    const pid = await groupAtWork(meta, options.identity ?? processIdentity);
+    if (pid !== undefined) return { pid, ...(meta.flow.stepId !== undefined ? { stepId: meta.flow.stepId } : {}) };
+  }
+  return undefined;
 }
 
 /** Steps 1-2 of §2.4: enumerate the flow's unsettled entries and send each recorded group its
@@ -705,11 +740,11 @@ export async function cancelFlowAgents(
  *  server is gone" and stamp a live dispatcher's entry settled, so the owner's start time is
  *  required — an entry written without `serverProcStartTime` is never eligible. And the probe
  *  is the TRI-STATE one: `unknown` (EPERM, or a start time we could not read) is never a
- *  licence to reclaim another process's record. */
+ *  licence to reclaim another process's record. An entry its server marked `left` has no call that would settle it. */
 async function applyDeadOwnerException(root: string, accumulated: SignalledGroups, identity: ProcessIdentity, deadline: number): Promise<void> {
   for (const [id, entry] of accumulated.entries) {
     if (entry.settled || entry.state === "starting") continue;
-    if (entry.serverPid === undefined || entry.serverProcStartTime === undefined) continue;
+    if (entry.left !== true && (entry.serverPid === undefined || entry.serverProcStartTime === undefined)) continue;
     if (entry.groups.size === 0) continue;
     let resolved = true;
     for (const group of entry.groups.values()) {
@@ -719,8 +754,10 @@ async function applyDeadOwnerException(root: string, accumulated: SignalledGroup
     // Bounded like every other probe on this path (F6): the owner probe is a shell-out on
     // darwin, and an unbounded one lets a single slow answer run the reap loop past the
     // caller's deadline.
-    const owner = await bounded(identity(entry.serverPid, entry.serverProcStartTime), deadline);
-    if (owner === undefined || owner.value !== "dead") continue;
+    if (entry.left !== true) {
+      const owner = await bounded(identity(entry.serverPid!, entry.serverProcStartTime!), deadline);
+      if (owner === undefined || owner.value !== "dead") continue;
+    }
     try { await settleForegroundRun(id, { registryRoot: root }); entry.settled = true; }
     catch { /* a stale entry is reported as unsettled rather than claimed */ }
   }

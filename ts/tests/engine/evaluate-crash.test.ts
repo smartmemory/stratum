@@ -243,3 +243,83 @@ it("a step set back since: the earlier command is ended and its answer is not ta
   expect(await resumed).toMatchObject({ status: "completed" });
   expect((await stored(runId)).events.filter((event) => event.type === "command_interrupted")).toHaveLength(1);
 }, 60_000);
+
+/** A command whose answer (or failure) is there while a helper it started works on, holding none of its output. */
+describe("a command that left a helper at work", () => {
+  const leaving = (last: string) => `echo $$ >> starts; sleep 300 </dev/null >/dev/null 2>&1 & echo $! >> helpers; sleep 0.2; ${last}`;
+  const helpers = async () => (await readFile(join(project, "helpers"), "utf8")).trim().split("\n").map(Number);
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const task = { id: "ship", do: "ship", out: "Check", attempts: 1 };
+  const gated = (last: string) => ({
+    version: 1, contracts: spec().contracts,
+    flows: { entry: "main", main: {
+      input: {}, output: { from: "${ship.output}", contract: "Check" }, max_rounds: 3,
+      steps: [
+        { id: "check", evaluate: { command: leaving(last), timeout_ms: 20_000 }, out: "Check" },
+        { id: "ask", after: ["check"], gate: { on_approve: "ship", on_revise: "check", on_kill: "ship" } }, task,
+      ],
+    } },
+  });
+  const alone = (last: string) => { const { flows, ...rest } = spec(); return { ...rest, flows: { ...flows, main: { ...flows.main,
+    steps: [{ id: "check", evaluate: { command: leaving(last), timeout_ms: 20_000 }, out: "Check" }] } } }; };
+  const plan = (flow: unknown) => engine().plan(flow, {}, { workspaceRoot: project });
+  const cancel = (runId: string) => cancelFlow(engine(), runId, { registryRoot: join(base, "agents") });
+  afterEach(async () => { for (const pid of await helpers().catch(() => [])) if (alive(pid)) process.kill(pid, "SIGKILL"); });
+
+  it("its answer counts, and a cancel at the next step ends the helper before it is confirmed", async () => {
+    const { runId } = await plan(gated(`printf '${verdict}'`));
+    const [helper] = await helpers();
+    expect((await stored(runId)).steps.check).toMatchObject({ status: "succeeded", output: JSON.parse(verdict) });
+    expect(alive(helper!)).toBe(true);
+    expect(await cancel(runId)).toMatchObject({ status: "cancelled", acknowledged: true });
+    expect(alive(helper!)).toBe(false);
+    expect((await stored(runId)).commands).toBeUndefined();
+  }, 60_000);
+
+  it("sent back: the helper of the first start is ended before the second start", async () => {
+    const first = await plan(gated(`printf '${verdict}'`));
+    const gateToken = (await stored(first.runId)).steps.ask!.gateToken!;
+    await engine().gateResolve(first.runId, "ask", "revise", gateToken);
+    const [old, fresh] = await helpers();
+    expect(alive(old!)).toBe(false);
+    expect(alive(fresh!)).toBe(true);
+    expect((await stored(first.runId)).steps.check!.output).toEqual(JSON.parse(verdict));
+  }, 60_000);
+
+  it("a run that failed is over: its helper is ended with it", async () => {
+    const { runId, status } = await plan(alone("exit 3"));
+    expect(status).toBe("failed");
+    expect(alive((await helpers())[0]!)).toBe(false);
+    expect((await stored(runId)).commands).toBeUndefined();
+  }, 60_000);
+
+  it("a completed run says what is still at work until a cancel ends it", async () => {
+    const flow = alone(`printf '${verdict}'`);
+    const { runId, status } = await plan(flow);
+    expect(status).toBe("completed");
+    const [helper] = await helpers();
+    const group = await processGroupId(helper!);
+    const preview = () => engine().retryPreview({ runId, spec: flow, input: {}, workspaceRoot: project }, { registryRoot: join(base, "agents") });
+    const tool = (name: "stratum_audit" | "stratum_flow_cancel") =>
+      createToolDispatcher({ engine: engine(), foregroundRegistryRoot: join(base, "agents") }).call(name, { runId });
+    expect(await tool("stratum_audit")).toMatchObject({ status: "completed", commands: [{ stepId: "check", pid: group }] });
+    expect(await preview()).toMatchObject({ status: "restart", reason: "run_busy" });
+
+    // Nobody can prove any more whose group it is: no signal, and no "it is over".
+    const file = join(state, `${runId}.json`);
+    const whole = await readFile(file, "utf8");
+    const run = JSON.parse(whole) as PersistedRun;
+    delete run.commands!.check!.members;
+    await writeFile(file, JSON.stringify(run));
+    await expect(tool("stratum_flow_cancel")).rejects.toMatchObject({
+      data: { code: "CANCELLATION_UNCONFIRMED", status: "completed", flowSettled: false, commands: [{ stepId: "check", pid: group }] },
+    });
+    expect(alive(helper!)).toBe(true);
+
+    await writeFile(file, whole);
+    expect(await tool("stratum_flow_cancel")).toMatchObject({ status: "completed" });
+    expect(alive(helper!)).toBe(false);
+    expect(await tool("stratum_audit")).not.toHaveProperty("commands");
+    expect(await preview()).toMatchObject({ reason: "run_completed" });
+  }, 60_000);
+});
