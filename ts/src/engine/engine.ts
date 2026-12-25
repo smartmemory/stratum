@@ -294,6 +294,9 @@ export interface BgFlowPollResponse extends FlowPollResponse {
   bg: { status: BgStatus; cancelRequested: boolean; pendingGates: string[] };
 }
 
+/** A command whose end could not be seen: `pid` names its process group. */
+export interface CommandLeft { stepId: string; pid: number }
+
 /** The engine half of a foreground cancel.
  *
  *  `flowSettled` is true when the run is durably `cancelled` — either because THIS call moved
@@ -309,6 +312,8 @@ export interface FlowCancelResult {
   flowSettled: boolean;
   /** True only when this call performed the settle. */
   settledByThisCall: boolean;
+  /** Commands of this run that may still be at work. Absent when none is left. The next cancel asks again. */
+  commands?: CommandLeft[];
   reason?: string;
   ledger: LedgerInfo;
 }
@@ -1380,6 +1385,10 @@ export class StratumEngine {
       // completed this run.
       const persisted = await this.store.load(runId);
       if (persisted.status !== "running") {
+        // Commands an earlier cancel could not see ending are asked for again.
+        const known = Object.keys(persisted.commands ?? {}).length;
+        const left = persisted.status === "cancelled" ? await this.endCommands(persisted) : [];
+        if (persisted.status === "cancelled" && left.length < known) await this.persistTerminalCancel(persisted);
         return {
           runId,
           status: persisted.status,
@@ -1387,6 +1396,7 @@ export class StratumEngine {
           settledByThisCall: false,
           reason: `already_${persisted.status}`,
           ledger: this.ledgerInfo(persisted),
+          ...(left.length > 0 ? { commands: left } : {}),
         };
       }
       // Only NOW, with the run known to be durably running, does the lease decide whether this
@@ -1397,8 +1407,11 @@ export class StratumEngine {
       // burn on the very same object — which is the whole reason the lease restricts this
       // path to the driving process (R4-4).
       const run = await this.loadRun(runId);
-      await this.terminalCancel(run, reason);
-      return { runId, status: run.status, flowSettled: true, settledByThisCall: true, ledger: this.ledgerInfo(run) };
+      const left = await this.terminalCancel(run, reason);
+      return {
+        runId, status: run.status, flowSettled: true, settledByThisCall: true, ledger: this.ledgerInfo(run),
+        ...(left.length > 0 ? { commands: left } : {}),
+      };
     }, { timeoutMs: cancelLockWaitMs() });
   }
 
@@ -3874,13 +3887,8 @@ export class StratumEngine {
    *  — and not assertExternalMutationAllowed, because a bg-driven run is cancellable from
    *  outside. Do not "fix" the omission; it reintroduces the wedge this feature exists to
    *  break. Assumes the run lock is held: every caller is inside a locked section. */
-  private async terminalCancel(run: PersistedRun, reason?: string): Promise<EngineResponse> {
-    // A command an earlier Stratum left at work: nobody will take its result. One whose state cannot be
-    // told is not signalled; its record stays on the run.
-    for (const [id, record] of Object.entries(run.commands ?? {})) {
-      if (await endEarlierCommand(record, this.identity)) this.forgetCommand(run, id);
-      else console.warn(`run ${run.id}: the command of step ${id} may still be at work (process ${record.pid})`);
-    }
+  private async terminalCancel(run: PersistedRun, reason?: string): Promise<CommandLeft[]> {
+    const left = await this.endCommands(run);
     run.cancelRequested = true;
     const burned = burnIssuances(run);
     run.status = "cancelled";
@@ -3892,7 +3900,18 @@ export class StratumEngine {
     // only in THIS process; another engine's bgFlows map is reached by driveBg's own check.
     const bg = this.bgFlows.get(run.id);
     if (bg) { bg.cancelRequested = true; bg.status = "cancelled"; bg.pendingGates = []; }
-    return this.response(run);
+    return left;
+  }
+
+  /** Ends the commands an earlier Stratum left at work: nobody will take their result. Returns those whose end could
+   *  not be seen; their record stays on the run, so that the next cancel asks again. */
+  private async endCommands(run: PersistedRun): Promise<CommandLeft[]> {
+    const left = await Promise.all(Object.entries(run.commands ?? {}).map(async ([stepId, record]) => {
+      if (await endEarlierCommand(record, this.identity)) { this.forgetCommand(run, stepId); return []; }
+      console.warn(`run ${run.id}: the command of step ${stepId} may still be at work (process group ${record.pid})`);
+      return [{ stepId, pid: record.pid }];
+    }));
+    return left.flat();
   }
 
   private async terminalFailure(run: PersistedRun, failure: FailureContext): Promise<EngineResponse> {

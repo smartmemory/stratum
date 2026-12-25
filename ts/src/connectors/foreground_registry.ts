@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises";
-import { killGroup } from "./process_group.js";
+import { groupState, killGroup, recordedGroupState } from "./process_group.js";
 import { homedir } from "node:os";
 import { AGENT_TYPES, type AgentType } from "./base.js";
 import { join } from "node:path";
@@ -37,7 +37,7 @@ export interface ProcessProbes {
 const REAL_PROBES: ProcessProbes = {
   startTime: procStartTime,
   groupId: processGroupId,
-  groupState: (pid) => realGroupState(pid),
+  groupState,
   kill: (pid, signal) => { killGroup(pid, signal); },
 };
 
@@ -275,18 +275,6 @@ export async function settleForegroundRun(registryId: string, options: RegistryR
 }
 
 // ── Killing ───────────────────────────────────────────────────────────────────
-
-/** Only ESRCH means dead, plus EPERM on a verified zombie-only group (`killGroup`, macOS answers
- *  EPERM for a group whose members are all unreaped zombies). Any other EPERM means "exists, not
- *  ours" — reported as unreachable, never as reaped. The lifecycle test helper's bare catch
- *  (ts/tests/connectors/background-codex-lifecycle.test.ts:34-41) gets this wrong and must not
- *  be copied here (invariant 13). */
-function realGroupState(pid: number): "alive" | "gone" | "unknown" {
-  try { killGroup(pid, 0); return "alive"; }
-  catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ESRCH" ? "gone" : "unknown";
-  }
-}
 
 /** Every probe on the signal path is an `await` on another process, and an unbounded one turns
  *  the caller's absolute deadline into a suggestion (F6). A probe that has not answered by the
@@ -536,16 +524,19 @@ function absorb(accumulated: SignalledGroups, id: string, meta: ForegroundRunMet
   return entry;
 }
 
-/** Read-only: does an agent of this flow still work? An unsettled entry counts while one of its processes answers, or
- *  while the server that is about to start one is there. A process nobody can identify counts as working. */
+/** Read-only: does an agent of this flow still work? An unsettled entry counts until each of its groups is gone, children
+ *  of an ended leader included, or while the server that is about to start one is there. What cannot be told counts as working. */
 export async function flowAgentAlive(flowRunId: string, options: RegistryRootOptions & { identity?: ProcessIdentity } = {}): Promise<boolean> {
   const identity = options.identity ?? processIdentity;
   for (const { meta } of await scan(resolveRoot(options), flowRunId)) {
     if (meta.state === "settled") continue;
-    const owners = meta.state === "starting" && meta.groups.length === 0
-      ? [{ childPid: meta.serverPid, procStartTime: meta.serverProcStartTime }] : meta.groups;
-    for (const { childPid, procStartTime: startTime } of owners) {
-      if (startTime === undefined ? await procStartTime(childPid) !== undefined : await identity(childPid, startTime) !== "dead") return true;
+    if (meta.state === "starting" && meta.groups.length === 0) {
+      // The server is one process, not a group of ours.
+      const { serverPid, serverProcStartTime: startTime } = meta;
+      if (startTime === undefined ? await procStartTime(serverPid) !== undefined : await identity(serverPid, startTime) !== "dead") return true;
+    }
+    for (const { childPid, procStartTime: startTime } of meta.groups) {
+      if (await recordedGroupState(childPid, startTime, identity) !== "gone") return true;
     }
   }
   return false;

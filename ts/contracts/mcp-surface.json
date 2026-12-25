@@ -84,6 +84,12 @@
         "flowSettled": "boolean",
         "reason?": "string",
         "holderPid?": "number",
+        "commands?": {
+          "$array": {
+            "stepId": "string",
+            "pid": "number"
+          }
+        },
         "agents": {
           "signalled": "number",
           "reaped": "number",
