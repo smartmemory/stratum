@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+- Fix: an edit made in the builder at the very moment a workflow opens is kept. The builder loaded the document a second time just after showing it.
+
 - Fix: a step handed out before the upgrade and answered after it is one row in the run view. With several such steps open at once nothing is guessed.
 
 - Tests: the crash tests of command steps end the whole command and see it end before they delete its folder (about 1 in 40 failed on Linux).

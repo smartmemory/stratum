@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRef, useRef } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { DataClientProvider, type DataClient } from "../src";
 // @ts-expect-error untyped Base44 JSX (its model, lib/spec.ts, is typed)
@@ -184,4 +185,32 @@ it("onChange keeps its contract: one call, 400 ms after the last revision, with 
   expect(stepIds(onChange.mock.calls[0]![0])).toHaveLength(2);
   act(() => { vi.advanceTimersByTime(2000); });
   expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+it("an edit made the moment a workflow appears stays", async () => {
+  noFetch();
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const before = env.IS_REACT_ACT_ENVIRONMENT;
+  env.IS_REACT_ACT_ENVIRONMENT = false; // as in a browser: React runs passive effects some time after the screen shows
+  const box = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(box);
+  const handle = createRef<{ getDocument: () => { flows: { new: { steps: Array<{ id: string }> } } } }>();
+  try {
+    // The observer runs right after the first screen, before those effects.
+    await new Promise<void>((resolve) => {
+      new MutationObserver((_, observer) => {
+        observer.disconnect();
+        box.querySelector<HTMLButtonElement>('[aria-label="add set step"]')!.click();
+        resolve();
+      }).observe(box, { childList: true, subtree: true });
+      root.render(<FlowBuilder ref={handle} initialSpec={GATE_SPEC} />);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(handle.current!.getDocument().flows.new.steps).toHaveLength(7);
+    expect(box.querySelectorAll("[data-step-id]").length).toBe(7);
+  } finally {
+    root.unmount();
+    box.remove();
+    env.IS_REACT_ACT_ENVIRONMENT = before;
+  }
 });

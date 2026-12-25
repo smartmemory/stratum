@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Palette from './components/Palette';
 import Toolbar from './components/Toolbar';
 import PropertiesPanel from './components/PropertiesPanel';
@@ -87,7 +87,8 @@ const FlowBuilder = forwardRef(function FlowBuilder({ initialSpec, initialStepId
     setSelectedId(id ?? null);
   }, []);
 
-  useEffect(() => {
+  // Both before the screen shows the new document: a later effect would load it again over an edit made in between.
+  useLayoutEffect(() => {
     if (initialSpec) {
       setDoc(parseImport(initialSpec));
       setLayouts({});
@@ -97,7 +98,7 @@ const FlowBuilder = forwardRef(function FlowBuilder({ initialSpec, initialStepId
   }, [initialSpec]);
 
   // A new `initialStepId` on the same spec (the host's `step=` changed, or Back) moves the selection; edits stay.
-  useEffect(() => {
+  useLayoutEffect(() => {
     selectStep(initialStepId);
   }, [initialStepId]);
 
