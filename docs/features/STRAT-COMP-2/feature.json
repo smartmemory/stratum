@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-COMP-2",
+  "description": "Delete bespoke code: replace lifecycle-manager/policy-engine with Stratum adapters",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 55,
+  "created": "2026-12-13",
+  "updated": "2026-12-13"
+}

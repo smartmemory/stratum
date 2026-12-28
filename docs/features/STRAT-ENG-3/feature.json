@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-ENG-3",
+  "description": "Executor — gates, policy, skip: policy evaluation (`skip`/`flag`/`gate`), `stratum_skip_step` tool",
+  "status": "COMPLETE",
+  "phase": "STRAT-1: Stratum Process Engine + Compose MVP",
+  "position": 49,
+  "created": "2026-12-13",
+  "updated": "2026-12-13"
+}

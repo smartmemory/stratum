@@ -1,0 +1,45 @@
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+dist-shell/
+build/
+.venv/
+venv/
+.env
+
+node_modules/
+package-lock.json
+
+# IDE / tool state
+.claude/*
+!.claude/agents/
+.claude/settings.local.json
+.claude/session-context.md
+.claude/session-context.*.md
+.playwright-mcp/
+
+# Stratum local run state + internal specs
+.stratum/
+docs/features/*/.stratum.yaml
+
+# Compose local run state (compose.json is tracked)
+.compose/data/
+.compose/build-stream.jsonl
+.compose/breadcrumbs.log
+.compose/locks/
+.compose/inflight-followups/
+
+# OS
+.DS_Store
+
+# Secrets
+.mcpregistry_*_token
+
+# Lock files (pnpm/uv)
+uv.lock
+
+# Codex agent run logs
+.codex-out/

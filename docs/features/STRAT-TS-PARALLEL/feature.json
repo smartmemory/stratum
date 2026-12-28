@@ -1,0 +1,8 @@
+{
+  "code": "STRAT-TS-PARALLEL",
+  "description": "Port the parallel kernel to the TS engine (record created from docs/features/STRAT-TS-PARALLEL/design.md; full design in the feature folder.)",
+  "status": "PARKED",
+  "phase": "STRAT-PY-RETIRE: Python Engine Retirement",
+  "created": "2026-12-13",
+  "updated": "2026-12-13"
+}

@@ -1,0 +1,16 @@
+{
+  "code": "STRAT-DISTILL-TS-1",
+  "description": "STRAT-DISTILL (skill-candidate staging: detect recurring transcript workflows, stage draft SKILL.md/agent/command files) ported from the retired Python engine to ts/src/distill/. stratum_distill (MCP) + stratum distill extract|top|stats (CLI). Never auto-installs — staging only.",
+  "status": "COMPLETE",
+  "phase": "STRAT-DISTILL: Skill Distillation",
+  "created": "2026-09-19",
+  "updated": "2026-09-19",
+  "complexity": "M",
+  "position": 1,
+  "tags": [
+    "distill",
+    "skill-staging",
+    "ts-port"
+  ],
+  "impact": "medium"
+}

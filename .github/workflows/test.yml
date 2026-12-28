@@ -1,0 +1,46 @@
+name: Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit SHA to check out (empty = the dispatched ref)'
+        required: false
+        type: string
+        default: ''
+
+# Read-only GITHUB_TOKEN, one run per ref.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # TS engine suite (ts/). Replaces the retired Python pytest suite — stratum-py
+  # and stratum-mcp were deleted in the 2026-07 TS cutover. Live model/Docker
+  # judge gates skip without OPENAI_API_KEY.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install
+        working-directory: ts
+        run: npm install
+
+      - name: Typecheck
+        working-directory: ts
+        run: npm run typecheck
+
+      - name: Test
+        working-directory: ts
+        run: npm test

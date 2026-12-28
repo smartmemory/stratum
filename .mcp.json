@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "compose": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec node \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/../compose/server/compose-mcp.js\""
+      ]
+    },
+    "stratum": {
+      "command": "node",
+      "args": [
+        "./ts/src/mcp/bin.mjs"
+      ]
+    }
+  }
+}

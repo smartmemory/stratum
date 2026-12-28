@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-TIER-2",
+  "description": "**Executor routing:** executor reads `model_tier`, resolves to concrete model via config map, passes to agent dispatch. Override via CLI flag or `.stratum.yaml` top-level `model_map`.",
+  "status": "COMPLETE",
+  "phase": "STRAT-TIER: Model Tier Routing",
+  "position": 89,
+  "created": "2026-12-13",
+  "updated": "2026-12-13"
+}

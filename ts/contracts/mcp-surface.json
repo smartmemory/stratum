@@ -1,0 +1,1827 @@
+{
+  "surface": 28,
+  "shapeLanguage": "Same shape language as events.json. Each tool declares its request shape and one response shape per status variant; a response's status field is implicit. Undeclared keys are contract violations.",
+  "errors": {
+    "consumer_dispatch_bg_unsupported": {
+      "data": {
+        "code": "string",
+        "errors": {
+          "$array": {
+            "code": "string",
+            "path": "string",
+            "message": "string"
+          }
+        }
+      }
+    },
+    "spec_validation_failed": {
+      "data": {
+        "code": "string",
+        "errors": {
+          "$array": {
+            "code": "string",
+            "path": "string",
+            "message": "string"
+          }
+        }
+      }
+    },
+    "input_validation_failed": {
+      "data": {
+        "code": "string",
+        "errors": {
+          "$array": {
+            "code": "string",
+            "path": "string",
+            "message": "string"
+          }
+        }
+      }
+    },
+    "flow_not_running": {
+      "data": {
+        "code": "string",
+        "runId": "string",
+        "status?": "string",
+        "writeProtection?": "object"
+      }
+    },
+    "flow_admission_failed": {
+      "data": {
+        "code": "string",
+        "runId": "string",
+        "writeProtection?": "object"
+      }
+    },
+    "step_at_work": {
+      "data": {
+        "code": "string",
+        "runId": "string",
+        "stepId?": "string",
+        "pid": "number"
+      }
+    },
+    "agent_run_failed": {
+      "data": {
+        "code": "string",
+        "usage?": {
+          "tokens?": "number",
+          "ms?": "number",
+          "usd?": "number"
+        },
+        "split?": {
+          "input?": "number",
+          "output?": "number",
+          "cacheRead?": "number",
+          "cacheCreation?": "number"
+        },
+        "usdSource?": "string",
+        "stderr?": "string",
+        "telemetry?": {
+          "model?": "string",
+          "durationMs?": "number",
+          "effort?": "string",
+          "runner?": "object"
+        },
+        "sandboxAudit?": "object",
+        "writeProtection?": "object"
+      }
+    },
+    "flow_cancel_unacknowledged": {
+      "data": {
+        "code": "string",
+        "runId": "string",
+        "status": "string",
+        "flowSettled": "boolean",
+        "reason?": "string",
+        "holderPid?": "number",
+        "commands?": {
+          "$array": {
+            "stepId": "string",
+            "pid": "number"
+          }
+        },
+        "agents": {
+          "signalled": "number",
+          "reaped": "number",
+          "gone": "number",
+          "unreachable": "number",
+          "alreadySettled": "number",
+          "unresolved": "number",
+          "unsettled": "number",
+          "unreaped": "number"
+        }
+      }
+    }
+  },
+  "tools": {
+    "stratum_validate": {
+      "request": {
+        "spec": "object"
+      },
+      "responses": {
+        "valid": {},
+        "invalid": {
+          "errors": "array"
+        }
+      }
+    },
+    "stratum_compile_speckit": {
+      "request": {
+        "tasks_dir": "string",
+        "flow_name?": "string"
+      },
+      "responses": {
+        "ok": {
+          "yaml": "string",
+          "flow_name": "string",
+          "steps": "array"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_plan": {
+      "request_notes": {
+        "workspaceRoot": "The project folder this run belongs to, as a full path. Commands, checks on files and the agents Stratum starts all run there. Always give it: a spec with a command step (evaluate) is refused without it.",
+        "learnHome": "Only for a run in a private copy: the full path of the original project, whose lessons and learning settings the run uses. Leave it out otherwise."
+      },
+      "request": {
+        "spec": "object",
+        "input": "object",
+        "workspaceRoot?": "string",
+        "learnHome?": "string",
+        "policy_bundle?": "object",
+        "policy_step_selector?": "string"
+      },
+      "responses": {
+        "ready": {
+          "runId": "string",
+          "ready": {
+            "$array": {
+              "$oneOf": [
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  }
+                },
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  },
+                  "flow": "string",
+                  "step": "string",
+                  "stage": "number",
+                  "isFinalStage": "boolean",
+                  "itemIndex": "number",
+                  "item": "any",
+                  "generation": "number",
+                  "contract": {
+                    "$oneOf": [
+                      {
+                        "root": "string",
+                        "contracts": "object"
+                      },
+                      "null"
+                    ]
+                  },
+                  "contractDigest": "string|null",
+                  "policy": {
+                    "isolation": "string",
+                    "merge": "string",
+                    "pre_merge": {
+                      "$array": "string"
+                    }
+                  },
+                  "revisionDigest": "string"
+                }
+              ]
+            }
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "running": {
+          "runId": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "completed": {
+          "runId": "string",
+          "output": "any",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "failed": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        }
+      }
+    },
+    "stratum_step_done": {
+      "request": {
+        "runId": "string",
+        "stepId": "string",
+        "result": {
+          "output?": "any",
+          "failure?": "string",
+          "usage?": "object",
+          "usdSource?": "string",
+          "split?": "object",
+          "telemetry?": {
+            "durationMs": "number",
+            "model": "string",
+            "effort?": "string",
+            "runner?": "object"
+          }
+        },
+        "dispatchToken": "string"
+      },
+      "responses": {
+        "ready": {
+          "runId": "string",
+          "ready": {
+            "$array": {
+              "$oneOf": [
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  }
+                },
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  },
+                  "flow": "string",
+                  "step": "string",
+                  "stage": "number",
+                  "isFinalStage": "boolean",
+                  "itemIndex": "number",
+                  "item": "any",
+                  "generation": "number",
+                  "contract": {
+                    "$oneOf": [
+                      {
+                        "root": "string",
+                        "contracts": "object"
+                      },
+                      "null"
+                    ]
+                  },
+                  "contractDigest": "string|null",
+                  "policy": {
+                    "isolation": "string",
+                    "merge": "string",
+                    "pre_merge": {
+                      "$array": "string"
+                    }
+                  },
+                  "revisionDigest": "string"
+                }
+              ]
+            }
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "running": {
+          "runId": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "completed": {
+          "runId": "string",
+          "output": "any",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "failed": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        }
+      }
+    },
+    "stratum_usage_report": {
+      "request": {
+        "runId": "string",
+        "receipt": {
+          "dispatchId": "string",
+          "stepId?": "string",
+          "source": "string",
+          "usage": "object",
+          "telemetry?": {
+            "durationMs": "number",
+            "model": "string",
+            "effort?": "string",
+            "runner?": "object"
+          },
+          "split?": {
+            "input": "number",
+            "output": "number",
+            "cacheRead?": "number",
+            "cacheCreation?": "number"
+          },
+          "usdSource?": "string",
+          "at?": "string",
+          "detail?": "object"
+        }
+      },
+      "responses": {
+        "ok": {
+          "runId": "string",
+          "seq": "number",
+          "budget?": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "duplicate": {
+          "runId": "string",
+          "seq": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        }
+      }
+    },
+    "stratum_commit": {
+      "description": "Save a named checkpoint of the current flow state; state-only; no files are touched; the caller owns file-level undo.",
+      "request": {
+        "flow_id": "string",
+        "label": "string"
+      },
+      "responses": {
+        "committed": {
+          "flow_id": "string",
+          "label": "string",
+          "step_number": "number",
+          "current_step_id": "string|null",
+          "checkpoints": "array"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string",
+          "available?": "array"
+        }
+      }
+    },
+    "stratum_revert": {
+      "description": "Roll back flow state to a named checkpoint; state-only; no files are touched; the caller owns file-level undo.",
+      "request": {
+        "flow_id": "string",
+        "label": "string"
+      },
+      "responses": {
+        "ready": {
+          "runId": "string",
+          "ready": {
+            "$array": {
+              "$oneOf": [
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  }
+                },
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  },
+                  "flow": "string",
+                  "step": "string",
+                  "stage": "number",
+                  "isFinalStage": "boolean",
+                  "itemIndex": "number",
+                  "item": "any",
+                  "generation": "number",
+                  "contract": {
+                    "$oneOf": [
+                      {
+                        "root": "string",
+                        "contracts": "object"
+                      },
+                      "null"
+                    ]
+                  },
+                  "contractDigest": "string|null",
+                  "policy": {
+                    "isolation": "string",
+                    "merge": "string",
+                    "pre_merge": {
+                      "$array": "string"
+                    }
+                  },
+                  "revisionDigest": "string"
+                }
+              ]
+            }
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "reverted_to": "string"
+        },
+        "running": {
+          "runId": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "reverted_to": "string"
+        },
+        "completed": {
+          "runId": "string",
+          "output": "any",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "reverted_to": "string"
+        },
+        "failed": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "reverted_to": "string"
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "reverted_to": "string"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string",
+          "available?": "array"
+        }
+      }
+    },
+    "stratum_resume": {
+      "request": {
+        "runId": "string"
+      },
+      "responses": {
+        "ready": {
+          "runId": "string",
+          "ready": {
+            "$array": {
+              "$oneOf": [
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  }
+                },
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  },
+                  "flow": "string",
+                  "step": "string",
+                  "stage": "number",
+                  "isFinalStage": "boolean",
+                  "itemIndex": "number",
+                  "item": "any",
+                  "generation": "number",
+                  "contract": {
+                    "$oneOf": [
+                      {
+                        "root": "string",
+                        "contracts": "object"
+                      },
+                      "null"
+                    ]
+                  },
+                  "contractDigest": "string|null",
+                  "policy": {
+                    "isolation": "string",
+                    "merge": "string",
+                    "pre_merge": {
+                      "$array": "string"
+                    }
+                  },
+                  "revisionDigest": "string"
+                }
+              ]
+            }
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "running": {
+          "runId": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "completed": {
+          "runId": "string",
+          "output": "any",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "failed": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "revisionDigest": "string"
+        }
+      }
+    },
+    "stratum_retry_preview": {
+      "description": "What a retry of a run would run again, which passed steps it keeps, which recorded results stop counting and what each join still needs. Read-only: nothing is resumed, planned or written. status=continue: stratum_resume hands out only the steps under runAgain. status=restart: the old run cannot go on (reason says why), stratum_plan starts a new run and everything runs again.",
+      "request_notes": {
+        "runId": "The run to retry. Leave it out when there is none to go back to.",
+        "spec": "The workflow the retry would run, as it would be given to stratum_plan.",
+        "input": "The input the retry would be given.",
+        "workspaceRoot": "The project folder the retry would run in, as a full path.",
+        "startOver": "true when you will not go on with an open run for a reason of your own. The answer is then status=restart with reason start_over."
+      },
+      "request": {
+        "runId?": "string",
+        "spec": "object",
+        "input": "object",
+        "workspaceRoot?": "string",
+        "startOver?": "boolean"
+      },
+      "responses": {
+        "continue": {
+          "previousRun": {
+            "known": "boolean",
+            "runId?": "string",
+            "status?": "string"
+          },
+          "runAgain": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "conditional": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "onlyIf": "string"
+            }
+          },
+          "notRun": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "reason": "string"
+            }
+          },
+          "kept": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "invalidated": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "joins": {
+            "$array": {
+              "stepId": "string",
+              "has": {
+                "$array": "string"
+              },
+              "needs": {
+                "$array": "string"
+              },
+              "without": {
+                "$array": "string"
+              }
+            }
+          },
+          "reopens": {
+            "$array": {
+              "stepId": "string",
+              "steps": {
+                "$array": "string"
+              }
+            }
+          },
+          "digest": "string"
+        },
+        "restart": {
+          "reason": "string",
+          "previousRun": {
+            "known": "boolean",
+            "runId?": "string",
+            "status?": "string"
+          },
+          "runAgain": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "conditional": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "onlyIf": "string"
+            }
+          },
+          "notRun": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              },
+              "reason": "string"
+            }
+          },
+          "kept": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "invalidated": {
+            "$array": {
+              "stepId": "string",
+              "kind": "string",
+              "items?": {
+                "total": "number",
+                "kept": "number"
+              }
+            }
+          },
+          "joins": {
+            "$array": {
+              "stepId": "string",
+              "has": {
+                "$array": "string"
+              },
+              "needs": {
+                "$array": "string"
+              },
+              "without": {
+                "$array": "string"
+              }
+            }
+          },
+          "reopens": {
+            "$array": {
+              "stepId": "string",
+              "steps": {
+                "$array": "string"
+              }
+            }
+          },
+          "digest": "string"
+        }
+      }
+    },
+    "stratum_audit": {
+      "request": {
+        "runId": "string"
+      },
+      "responses": {
+        "running": {
+          "runId": "string",
+          "events": "array",
+          "steps": "object",
+          "flowSpent": "object",
+          "output?": "any",
+          "carry?": "object",
+          "learn_inline?": { "unreviewed?": { "$array": { "clusterId": "string", "revisionId": "string", "claim": "string", "guidance?": "string" } }, "reviews?": { "$array": { "kind": "string", "clusterId": "string", "revisionId?": "string", "runs": { "$array": "string" }, "detail": "string" } } },
+          "commands?": { "$array": { "stepId": "string", "pid": "number" } }
+        },
+        "completed": {
+          "runId": "string",
+          "events": "array",
+          "steps": "object",
+          "flowSpent": "object",
+          "output?": "any",
+          "carry?": "object",
+          "learn_inline?": { "unreviewed?": { "$array": { "clusterId": "string", "revisionId": "string", "claim": "string", "guidance?": "string" } }, "reviews?": { "$array": { "kind": "string", "clusterId": "string", "revisionId?": "string", "runs": { "$array": "string" }, "detail": "string" } } },
+          "commands?": { "$array": { "stepId": "string", "pid": "number" } }
+        },
+        "failed": {
+          "runId": "string",
+          "events": "array",
+          "steps": "object",
+          "flowSpent": "object",
+          "output?": "any",
+          "carry?": "object",
+          "learn_inline?": { "unreviewed?": { "$array": { "clusterId": "string", "revisionId": "string", "claim": "string", "guidance?": "string" } }, "reviews?": { "$array": { "kind": "string", "clusterId": "string", "revisionId?": "string", "runs": { "$array": "string" }, "detail": "string" } } },
+          "commands?": { "$array": { "stepId": "string", "pid": "number" } }
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "events": "array",
+          "steps": "object",
+          "flowSpent": "object",
+          "output?": "any",
+          "carry?": "object",
+          "learn_inline?": { "unreviewed?": { "$array": { "clusterId": "string", "revisionId": "string", "claim": "string", "guidance?": "string" } }, "reviews?": { "$array": { "kind": "string", "clusterId": "string", "revisionId?": "string", "runs": { "$array": "string" }, "detail": "string" } } },
+          "commands?": { "$array": { "stepId": "string", "pid": "number" } }
+        },
+        "cancelled": {
+          "runId": "string",
+          "events": "array",
+          "steps": "object",
+          "flowSpent": "object",
+          "output?": "any",
+          "carry?": "object",
+          "learn_inline?": { "unreviewed?": { "$array": { "clusterId": "string", "revisionId": "string", "claim": "string", "guidance?": "string" } }, "reviews?": { "$array": { "kind": "string", "clusterId": "string", "revisionId?": "string", "runs": { "$array": "string" }, "detail": "string" } } },
+          "commands?": { "$array": { "stepId": "string", "pid": "number" } }
+        }
+      }
+    },
+    "stratum_gate_resolve": {
+      "request_notes": {
+        "note": "What the person who decided wrote, in their own words. Kept with the decision in the run and shown by stratum_audit. On revise it is also handed to the reopened step as gateNote, as data: it is never read as an expression."
+      },
+      "request": {
+        "runId": "string",
+        "stepId": "string",
+        "decision": "string",
+        "gateToken": "string",
+        "user_id?": "string",
+        "note?": "string"
+      },
+      "responses": {
+        "ready": {
+          "runId": "string",
+          "ready": {
+            "$array": {
+              "$oneOf": [
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  }
+                },
+                {
+                  "id": "string",
+                  "do": "string",
+                  "agent": "string",
+                  "attempt": "number",
+                  "epoch": "number",
+                  "dispatchToken": "string",
+                  "previousFailure?": {
+                    "attempt": "number",
+                    "reason": "string"
+                  },
+                  "gateNote?": {
+                    "gate": "string",
+                    "note": "string"
+                  },
+                  "flow": "string",
+                  "step": "string",
+                  "stage": "number",
+                  "isFinalStage": "boolean",
+                  "itemIndex": "number",
+                  "item": "any",
+                  "generation": "number",
+                  "contract": {
+                    "$oneOf": [
+                      {
+                        "root": "string",
+                        "contracts": "object"
+                      },
+                      "null"
+                    ]
+                  },
+                  "contractDigest": "string|null",
+                  "policy": {
+                    "isolation": "string",
+                    "merge": "string",
+                    "pre_merge": {
+                      "$array": "string"
+                    }
+                  },
+                  "revisionDigest": "string"
+                }
+              ]
+            }
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "running": {
+          "runId": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "completed": {
+          "runId": "string",
+          "output": "any",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "failed": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "failure": {
+            "attempt": "number",
+            "reason": "string"
+          },
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          }
+        }
+      }
+    },
+    "stratum_flow_poll": {
+      "request": {
+        "runId": "string",
+        "cursor?": "number"
+      },
+      "responses": {
+        "running": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object"
+        },
+        "completed": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object"
+        },
+        "failed": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object"
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object"
+        },
+        "cancelled": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object"
+        }
+      }
+    },
+    "stratum_flow_run_bg": {
+      "request_notes": {
+        "workspaceRoot": "The project folder this run belongs to, as a full path. The agents, commands and checks on files all run there. Always give it: a background run that starts an agent or a command is refused without it."
+      },
+      "request": {
+        "spec": "object",
+        "input": "object",
+        "workspaceRoot?": "string"
+      },
+      "responses": {
+        "running": {
+          "runId": "string"
+        }
+      }
+    },
+    "stratum_flow_bg_poll": {
+      "request": {
+        "runId": "string",
+        "cursor?": "number"
+      },
+      "responses": {
+        "running": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object",
+          "bg": {
+            "status": "string",
+            "cancelRequested": "boolean",
+            "pendingGates": "array",
+            "gateStepId?": "string"
+          }
+        },
+        "completed": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object",
+          "bg": {
+            "status": "string",
+            "cancelRequested": "boolean",
+            "pendingGates": "array",
+            "gateStepId?": "string"
+          }
+        },
+        "failed": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object",
+          "bg": {
+            "status": "string",
+            "cancelRequested": "boolean",
+            "pendingGates": "array",
+            "gateStepId?": "string"
+          }
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object",
+          "bg": {
+            "status": "string",
+            "cancelRequested": "boolean",
+            "pendingGates": "array",
+            "gateStepId?": "string"
+          }
+        },
+        "cancelled": {
+          "runId": "string",
+          "events": "array",
+          "nextCursor": "number",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "output?": "any",
+          "failure?": "object",
+          "bg": {
+            "status": "string",
+            "cancelRequested": "boolean",
+            "pendingGates": "array",
+            "gateStepId?": "string"
+          }
+        }
+      }
+    },
+    "stratum_flow_cancel_bg": {
+      "request": {
+        "runId": "string"
+      },
+      "responses": {
+        "running": {},
+        "completed": {},
+        "failed": {},
+        "budget_exhausted": {},
+        "cancelled": {}
+      }
+    },
+    "stratum_flow_cancel": {
+      "request": {
+        "runId": "string"
+      },
+      "responses": {
+        "cancelled": {
+          "runId": "string",
+          "flowSettled": "boolean",
+          "acknowledged": "boolean",
+          "reason?": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "agents": {
+            "signalled": "number",
+            "reaped": "number",
+            "gone": "number",
+            "unreachable": "number",
+            "alreadySettled": "number",
+            "unresolved": "number",
+            "unsettled": "number",
+            "unreaped": "number"
+          }
+        },
+        "completed": {
+          "runId": "string",
+          "flowSettled": "boolean",
+          "acknowledged": "boolean",
+          "reason?": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "agents": {
+            "signalled": "number",
+            "reaped": "number",
+            "gone": "number",
+            "unreachable": "number",
+            "alreadySettled": "number",
+            "unresolved": "number",
+            "unsettled": "number",
+            "unreaped": "number"
+          }
+        },
+        "failed": {
+          "runId": "string",
+          "flowSettled": "boolean",
+          "acknowledged": "boolean",
+          "reason?": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "agents": {
+            "signalled": "number",
+            "reaped": "number",
+            "gone": "number",
+            "unreachable": "number",
+            "alreadySettled": "number",
+            "unresolved": "number",
+            "unsettled": "number",
+            "unreaped": "number"
+          }
+        },
+        "budget_exhausted": {
+          "runId": "string",
+          "flowSettled": "boolean",
+          "acknowledged": "boolean",
+          "reason?": "string",
+          "ledger": {
+            "spent": "object",
+            "budget?": "object"
+          },
+          "agents": {
+            "signalled": "number",
+            "reaped": "number",
+            "gone": "number",
+            "unreachable": "number",
+            "alreadySettled": "number",
+            "unresolved": "number",
+            "unsettled": "number",
+            "unreaped": "number"
+          }
+        }
+      }
+    },
+    "stratum_agent_run": {
+      "description": "Run a Codex or Claude agent. Foreground runs return the completed report. With background=true, bg_started only confirms launch; completion is not automatically reported. Follow completionInstructions: in Claude Code, immediately subscribe using SendMessage(to=peerName, notify_when_idle=true) when peerName is returned; omit the message field entirely (no empty string or placeholder text). If text is sent to an exec-strategy run, Claude Code may report it refused; the subscription still stands, so wait for the idle notice. Then call stratum_agent_poll(runId) to retrieve the report. If subscription fails, peerName is absent, or SendMessage is unavailable, poll until complete or error. Do not assume a background launch will wake the caller. Optional peerLabel is a background-only display hint for Claude and Codex peers.",
+      "request": {
+        "agent": "string",
+        "prompt": "string",
+        "cwd": "string",
+        "model?": "string",
+        "sandboxMode?": "string",
+        "networkAccess?": "boolean",
+        "writableRoots?": {
+          "$array": "string"
+        },
+        "approvalPolicy?": "string",
+        "background?": "boolean",
+        "allowedTools?": {
+          "$array": "string"
+        },
+        "disallowedTools?": {
+          "$array": "string"
+        },
+        "thinking?": "object",
+        "effort?": "string",
+        "isolated?": "boolean",
+        "systemPrompt?": "string",
+        "cancellationId?": "string",
+        "flow?": {
+          "runId": "string",
+          "stepId?": "string",
+          "itemIndex?": "number"
+        },
+        "peerLabel?": "string"
+      },
+      "responses": {
+        "complete": {
+          "text": "string",
+          "usage": "object",
+          "split?": {
+            "input": "number",
+            "output": "number",
+            "cacheRead?": "number",
+            "cacheCreation?": "number"
+          },
+          "usdSource?": "string",
+          "telemetry": {
+            "durationMs": "number",
+            "model": "string",
+            "effort?": "string",
+            "runner?": "object"
+          },
+          "sandboxAudit?": "object",
+          "writeProtection?": "object"
+        },
+        "bg_started": {
+          "runId": "string",
+          "pid?": "number",
+          "streamPath": "string",
+          "peerName?": "string",
+          "completionInstructions?": "string",
+          "writeProtection?": "object"
+        }
+      }
+    },
+    "stratum_agent_poll": {
+      "description": "Check a background agent run and retrieve its report. Call after a peer idle notice, or poll while running if no idle subscription is available. Polling does not subscribe to notifications. A complete response contains the report in text; error contains failure details. peer.registered records past registration, not current socket availability.",
+      "request": {
+        "runId": "string"
+      },
+      "responses": {
+        "not_found": {
+          "runId": "string"
+        },
+        "running": {
+          "runId": "string",
+          "textTail": "string",
+          "eventsSeen": "number",
+          "streamPath": "string",
+          "sandboxAudit?": "object",
+          "writeProtection?": "object",
+          "peer?": {
+            "name": "string",
+            "registered": "boolean",
+            "pid?": "number",
+            "sock?": "string"
+          }
+        },
+        "complete": {
+          "runId": "string",
+          "text": "string",
+          "usage": "object",
+          "split?": {
+            "input": "number",
+            "output": "number",
+            "cacheRead?": "number",
+            "cacheCreation?": "number"
+          },
+          "usdSource?": "string",
+          "exitCode": "number",
+          "telemetry": {
+            "durationMs": "number",
+            "model": "string",
+            "effort?": "string"
+          },
+          "sandboxAudit?": "object",
+          "writeProtection?": "object",
+          "peer?": {
+            "name": "string",
+            "registered": "boolean",
+            "pid?": "number",
+            "sock?": "string"
+          }
+        },
+        "error": {
+          "runId": "string",
+          "textTail": "string",
+          "stderrTail": "string",
+          "reason?": "string",
+          "exitCode?": "number",
+          "eventsSeen?": "number",
+          "streamPath?": "string",
+          "telemetry?": {
+            "durationMs": "number",
+            "model": "string",
+            "effort?": "string"
+          },
+          "sandboxAudit?": "object",
+          "writeProtection?": "object",
+          "peer?": {
+            "name": "string",
+            "registered": "boolean",
+            "pid?": "number",
+            "sock?": "string"
+          }
+        }
+      }
+    },
+    "stratum_cancel_agent_run": {
+      "request": {
+        "runId": "string"
+      },
+      "responses": {
+        "cancelled": {
+          "runId": "string",
+          "writeProtection?": "object"
+        },
+        "already_complete": {
+          "runId": "string",
+          "writeProtection?": "object"
+        },
+        "already_error": {
+          "runId": "string",
+          "writeProtection?": "object"
+        },
+        "not_found": {
+          "runId": "string"
+        }
+      }
+    },
+    "stratum_guard_register": {
+      "request": {
+        "resource_id": "string",
+        "graph": "object",
+        "edge_predicates": "object",
+        "initial": "string",
+        "terminal?": "array|null",
+        "stakes?": "object|null",
+        "workspace_root?": "string|null",
+        "policy_bundle?": "object"
+      },
+      "responses": {
+        "registered": {
+          "guard_id": "string",
+          "checksum": "string"
+        },
+        "exists": {
+          "guard_id": "string",
+          "checksum": "string"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_guard_transition": {
+      "request": {
+        "resource_id": "string",
+        "from_state": "string",
+        "to_state": "string",
+        "artifacts": "object",
+        "modified_files?": "array|null",
+        "idempotency_key?": "string|null",
+        "resolved_by?": "string",
+        "run_id?": "string"
+      },
+      "responses": {
+        "applied": {
+          "verdict": "object",
+          "ledger_ref": "string",
+          "current_state": "string",
+          "entry_digest": "string",
+          "prev_digest": "string",
+          "payload_digest": "string"
+        },
+        "refused": {
+          "verdict": "object",
+          "ledger_ref": "string",
+          "current_state": "string",
+          "entry_digest": "string",
+          "prev_digest": "string",
+          "payload_digest": "string"
+        },
+        "replayed": {
+          "verdict": "object",
+          "ledger_ref": "string",
+          "current_state": "string",
+          "entry_digest": "string",
+          "prev_digest": "string",
+          "payload_digest": "string"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_guard_override": {
+      "request": {
+        "resource_id": "string",
+        "from_state": "string",
+        "to_state": "string",
+        "authorization": "string",
+        "rationale": "string",
+        "resolved_by?": "string",
+        "user_id?": "string",
+        "run_id?": "string"
+      },
+      "responses": {
+        "deviation": {
+          "ledger_ref": "string",
+          "current_state": "string",
+          "rationale": "string",
+          "authorized_by": "string",
+          "entry_digest": "string",
+          "prev_digest": "string",
+          "payload_digest": "string"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_guard_migrate": {
+      "request": {
+        "resource_id": "string",
+        "new_graph": "object",
+        "new_edge_predicates": "object",
+        "authorization": "string",
+        "rationale": "string",
+        "new_terminal?": "array|null",
+        "new_stakes?": "object|null"
+      },
+      "responses": {
+        "migrated": {
+          "checksum": "string",
+          "graph_version": "number",
+          "ledger_ref": "string",
+          "rationale": "string",
+          "authorized_by": "string"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_guard_upgrade": {
+      "request": {
+        "resource_id": "string",
+        "new_graph": "object",
+        "new_edge_predicates": "object",
+        "rationale": "string",
+        "new_terminal?": "array|null",
+        "new_stakes?": "object|null"
+      },
+      "responses": {
+        "migrated": {
+          "checksum": "string",
+          "graph_version": "number",
+          "ledger_ref": "string",
+          "rationale": "string"
+        },
+        "unchanged": {
+          "checksum": "string",
+          "graph_version": "number",
+          "rationale": "string"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_guard_apply_upgrade": {
+      "request": {
+        "resource_id": "string",
+        "descriptor_id": "string"
+      },
+      "responses": {
+        "applied": {
+          "checksum": "string",
+          "graph_version": "number",
+          "ledger_ref": "string",
+          "descriptor_id": "string"
+        },
+        "unchanged": {
+          "checksum": "string",
+          "graph_version": "number",
+          "descriptor_id": "string"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_guard_history": {
+      "request": {
+        "resource_id": "string"
+      },
+      "responses": {
+        "success": {
+          "resource_id": "string",
+          "current_state": "string",
+          "graph_version": "number",
+          "ledger": "array"
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      }
+    },
+    "stratum_distill": {
+      "request": {
+        "workspace_root": "string",
+        "project_dir?": "string",
+        "min_count?": "number",
+        "window_days?": "number",
+        "write?": "boolean"
+      },
+      "responses": {
+        "ok": {
+          "candidates": {
+            "$array": {
+              "clusterId": "string",
+              "revisionId": "string",
+              "schemaVersion": "string",
+              "targetKind": "string",
+              "targetPath": "string",
+              "scope": {
+                "sourceMode": "string",
+                "workspaceRoot": "string",
+                "transcriptProjectDir": "string",
+                "observedCwds": {
+                  "$array": "string"
+                }
+              },
+              "claim": "string",
+              "rendered": {
+                "content": "string",
+                "templateId": "string",
+                "templateVersion": "string",
+                "insertion": {
+                  "mode": "string"
+                }
+              },
+              "evidence": {
+                "$array": {
+                  "id": "string",
+                  "sourceKind": "string",
+                  "projectDir": "string",
+                  "sessionId": "string",
+                  "transcriptFile": "string",
+                  "cwd": "string|null",
+                  "steps": {
+                    "$array": {
+                      "toolName": "string",
+                      "canonicalInput": "string",
+                      "lineNo": "number",
+                      "blockIndex": "number",
+                      "toolUseId": "string|null",
+                      "cwd": "string|null",
+                      "lineDigest": "string"
+                    }
+                  }
+                }
+              },
+              "recurrence": {
+                "records": "number",
+                "distinctSessions": "number"
+              },
+              "authoringInputsDigest": "string",
+              "poolSnapshot": {
+                "$array": {
+                  "assetId": "string",
+                  "contentDigest": "string"
+                }
+              },
+              "assetName": "string",
+              "workflow": {
+                "$oneOf": [
+                  {
+                    "kind": "string",
+                    "signature": "string",
+                    "step": {
+                      "toolName": "string",
+                      "canonicalInput": "string"
+                    }
+                  },
+                  {
+                    "kind": "string",
+                    "signature": "string",
+                    "tools": {
+                      "$array": "string"
+                    }
+                  }
+                ]
+              },
+              "rationale": "string",
+              "confidence": "number",
+              "sourceHandle": {
+                "projectDir": "string",
+                "sessionId": "string",
+                "transcriptFile": "string",
+                "lineNo": "number",
+                "blockIndex": "number"
+              },
+              "authoring": {
+                "detectorVersion": "string",
+                "canonicalizerVersion": "string",
+                "formSelectorVersion": "string",
+                "minCount": "number",
+                "minSessions": "number",
+                "ngramRange": {
+                  "$array": "number"
+                },
+                "selectedBy": "string",
+                "poolRead": "boolean"
+              }
+            }
+          },
+          "evaluated": "number",
+          "written": "number",
+          "reason": "string",
+          "out_path": "string",
+          "workspace_root": "string",
+          "project_dirs": {
+            "$array": "string"
+          },
+          "applied": "boolean",
+          "diagnostics": {
+            "sessions": "number",
+            "skippedFiles": "number",
+            "droppedLines": "number",
+            "droppedEvents": "number",
+            "mtimeFailures": "number",
+            "malformedRows": "number",
+            "unsupportedRows": "number",
+            "authoringSkipped": "number"
+          }
+        },
+        "error": {
+          "error_type": "string",
+          "message": "string"
+        }
+      },
+      "description": "Extract recurring workflows from Claude transcripts into immutable distill-2.1 asset drafts for review. Requires an explicit workspace_root; project_dir selects the transcript source. Defaults: window_days=30, min_count=2, write=true. Use write=false to preview. Stages only to .stratum/distill/candidates.jsonl; never applies drafts; applied is always false. Applying, reverting, and reconciling assets are CLI-only operations."
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "code": "STRAT-REV-5",
+  "description": "**Selective re-review:** on retry, only re-run lenses with actionable findings",
+  "status": "COMPLETE",
+  "phase": "STRAT-REV: Parallel Multi-Lens Review",
+  "position": 83,
+  "created": "2026-12-13",
+  "updated": "2026-12-13"
+}

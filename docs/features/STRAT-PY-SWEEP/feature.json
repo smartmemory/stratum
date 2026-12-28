@@ -1,0 +1,8 @@
+{
+  "code": "STRAT-PY-SWEEP",
+  "description": "Consumer cutover sweep (record created from docs/features/STRAT-PY-SWEEP/design.md; full design in the feature folder.)",
+  "status": "COMPLETE",
+  "phase": "STRAT-PY-RETIRE: Python Engine Retirement",
+  "created": "2026-12-13",
+  "updated": "2026-12-13"
+}

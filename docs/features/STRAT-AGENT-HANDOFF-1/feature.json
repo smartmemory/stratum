@@ -1,0 +1,16 @@
+{
+  "code": "STRAT-AGENT-HANDOFF-1",
+  "description": "Portable conversation handoff when work moves between agents (Claude to Codex mid-task): a size-budgeted selection of saved history (original request, recent turns, command outcomes, full text and roles kept), with references to omitted items readable through a tool, instead of an agent-written summary; the new request is never shortened to fit. TRIGGER: the first time live work is moved between agents mid-task and the flush/unflush resume prompt loses something that mattered. Source: pingdotgg/t3code @ f17114b2c2a2 (MIT), read 2026-11-23, docs/user/portable-handoffs.md.",
+  "status": "PARKED",
+  "phase": "Features",
+  "created": "2026-11-23",
+  "updated": "2026-11-23",
+  "complexity": "M",
+  "position": 2,
+  "tags": [
+    "agent_run",
+    "handoff"
+  ],
+  "impact": "low",
+  "class": "code"
+}
