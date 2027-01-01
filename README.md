@@ -14,7 +14,7 @@ The founding intent behind this machinery is recorded in [docs/VISION.md](docs/V
 
 ## Packages for Compose 2.0
 
-Use Node.js 24 or newer. Run `stratum --version` to check the installed engine. Compose 2.0.0 uses `@smartmemory/stratum` 2.0.0 and `@smartmemory/stratum-ui` 2.0.0. The workflow format stays at `version: 1`.
+Use Node.js 24 or newer. Run `stratum --version` to check the installed engine. Compose 2.1.0 uses `@smartmemory/stratum` 2.1.0 and `@smartmemory/stratum-ui` 2.0.0. The workflow format stays at `version: 1`.
 
 - **`ui/`** provides the runs, gates and workflow builder components. See the [standalone shell and component guide](ui/README.md).
 

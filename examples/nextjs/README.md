@@ -1,4 +1,4 @@
-# Stratum 2.0.0 for Next.js
+# Stratum 2.1.0 for Next.js
 
 This local example uses `@smartmemory/stratum-ui` 2.0.0. It shows the runs list, a selected run and the gates inbox through a shared `DataClientProvider`. Gate decisions go to the configured server and can change real runs. Use a test workspace.
 

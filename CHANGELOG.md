@@ -2,6 +2,10 @@
 
 The public history of this repository starts with 2.0.0. Older entries describe the development before it.
 
+## [2.1.0]
+
+No functional change, moves together with Compose 2.1.0
+
 ## Unreleased - Node 24 (2026-12-16)
 
 - Tooling: JavaScript toolchain moves from Node 22 to Node 24 (`.nvmrc`, CI `setup-node`, `engines.node` where it named 22). Tests, builds and lint run clean on 24 in the trial.
