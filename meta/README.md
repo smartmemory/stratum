@@ -1,6 +1,6 @@
 # stratum
 
-This unreleased 2.0.0 wrapper targets the retired Python tools. The supported Stratum 2.0.0 engine is [the Node.js package](../README.md). The frozen Python dependencies keep their original versions.
+This unreleased 2.1.0 wrapper targets the retired Python tools. The supported Stratum 2.1.0 engine is [the Node.js package](../README.md). The frozen Python dependencies keep their original versions.
 
 Historical installation commands follow.
 

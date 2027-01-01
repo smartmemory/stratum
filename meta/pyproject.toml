@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "stratum"
-version = "2.0.0"
+version = "2.1.0"
 description = "Stratum — execution runtime for AI-driven development (meta-package: stratum-py + stratum-mcp)"
 readme = "README.md"
 license = {text = "BUSL-1.1"}
